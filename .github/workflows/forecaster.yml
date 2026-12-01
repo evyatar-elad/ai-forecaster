@@ -45,6 +45,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MPLBACKEND: Agg
+          PYTHONUNBUFFERED: "1"
         run: python -m forecaster.run --minutes "${{ inputs.minutes || '330' }}"
       - name: start the next run
         if: ${{ !cancelled() }}
