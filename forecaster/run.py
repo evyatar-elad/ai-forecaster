@@ -70,6 +70,9 @@ def commit_data(msg):
 
 def publish_site():
     """force-push site/ as a single commit to gh-pages."""
+    if not os.path.exists(os.path.join(SITE, "index.html")):
+        print("site not built yet, not publishing")
+        return
     url = git("remote", "get-url", "origin").stdout.strip()
     tok = os.environ.get("GITHUB_TOKEN")
     if tok and url.startswith("https://github.com/"):
@@ -276,25 +279,42 @@ class Bot:
                    self.radar, now, self.status)
 
     # ---- loop ----
+    def _safe(self, name, fn, *a, **kw):
+        """run one step; on error log it to state (committed) and go on."""
+        try:
+            return fn(*a, **kw)
+        except Exception as ex:
+            tb = traceback.format_exc()
+            print(f"step {name} failed:\n{tb}")
+            errs = self.state.setdefault("errors", [])
+            errs.append({"t": int(time.time()), "step": name, "err": f"{ex.__class__.__name__}: {ex}",
+                         "tb": tb[-1500:]})
+            del errs[:-20]
+            return None
+
     def tick(self):
         now = datetime.now(config.TZ)
-        self.handle_commands(now)
-        new_models = self.step_models(now)
-        new_radar = self.step_radar()
-        self.an = analysis.build(self.models, self.radar, now)
+        self._safe("commands", self.handle_commands, now)
+        new_models = self._safe("models", self.step_models, now)
+        new_radar = self._safe("radar", self.step_radar)
+        an = self._safe("analysis", analysis.build, self.models, self.radar, now)
+        if an:
+            self.an = an
         if new_radar:
-            self.log_obs(now)
-        if new_models:
-            self.log_fc(now)
-        reason = "forced" if self.state.pop("force_ai", False) else self.want_ai(now)
+            self._safe("log_obs", self.log_obs, now)
+        if new_models and self.an:
+            self._safe("log_fc", self.log_fc, now)
+        reason = "forced" if self.state.pop("force_ai", False) else self._safe("want_ai", self.want_ai, now)
         if reason:
-            self.step_ai(now, reason)
-        if new_radar:
-            for text, sound in messages.check_alerts(self.radar, self.an, self.state, now):
+            self._safe("ai", self.step_ai, now, reason)
+        if new_radar and self.an:
+            alerts = self._safe("alerts", messages.check_alerts, self.radar, self.an, self.state, now) or []
+            for text, sound in alerts:
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
                               silent=not sound)
-        self.step_briefs(now)
-        self.build_page(now)
+        if self.an:
+            self._safe("briefs", self.step_briefs, now)
+            self._safe("page", self.build_page, now)
         self.state["last_tick"] = int(time.time())
         save(STATE, self.state)
 
