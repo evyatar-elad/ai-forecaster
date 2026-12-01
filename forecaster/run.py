@@ -101,9 +101,10 @@ class Bot:
         self.radar = None
         self.an = None
         self.fc = load(os.path.join(DATA, "forecast.json"), None)
-        if self.fc and "why" not in self.fc:      # old format -> redo
+        if self.fc and "blocks" not in self.fc:   # old format -> redo
             self.fc = None
         self.syn_text = self.state.get("syn_text")
+        self.outlook = load(os.path.join(DATA, "outlook.json"), None)
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
 
@@ -124,6 +125,13 @@ class Bot:
             self.status = "נתוני המודלים לא התעדכנו בריצה האחרונה (שגיאה זמנית); מוצג המידע האחרון."
             return False
         return True
+
+    def step_outlook(self):
+        if self.outlook and time.time() - self.state.get("outlook_t", 0) < 3 * 3600:
+            return
+        self.outlook = models.fetch_outlook(self.s)
+        self.state["outlook_t"] = int(time.time())
+        save(os.path.join(DATA, "outlook.json"), self.outlook)
 
     def step_radar(self):
         try:
@@ -279,7 +287,7 @@ class Bot:
         if self.radar:
             maps.radar_png(os.path.join(SITE, "radar.png"), self.radar)
         page.build(os.path.join(SITE, "index.html"), self.an, self.fc, self.state.get("ai_meta"),
-                   self.radar, now, self.status)
+                   self.radar, now, self.status, outlook_days=self.outlook)
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
@@ -298,6 +306,9 @@ class Bot:
     def tick(self):
         now = datetime.now(config.TZ)
         new_models = self._safe("models", self.step_models, now)
+        self._safe("outlook", self.step_outlook)
+        if self.models is not None:
+            self.models["outlook"] = self.outlook
         new_radar = self._safe("radar", self.step_radar)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now)
         if an:

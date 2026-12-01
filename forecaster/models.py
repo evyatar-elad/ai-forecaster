@@ -176,3 +176,54 @@ def run(session=None):
         upper = None
     return {"fetched": int(time.time()), "hours": summarize(det, ens), "upper": upper,
             "ens_models": sorted({m for k in ens for m in ens[k]})}
+
+
+# ---------- 10-day outlook (Tel Aviv / home) ----------
+DAILY_VARS = ["temperature_2m_max", "temperature_2m_min", "apparent_temperature_max",
+              "apparent_temperature_min", "precipitation_sum", "wind_speed_10m_max",
+              "wind_gusts_10m_max", "weather_code"]
+OUTLOOK_MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
+
+
+def fetch_outlook(session=None, days=10):
+    """Daily table for home: model medians + ensemble chance of a wet day."""
+    _n, lat, lon, _reg, elev = config.LOCATIONS["home"]
+    det = _get(FC, {"latitude": lat, "longitude": lon, "elevation": elev,
+                    "daily": ",".join(DAILY_VARS), "models": ",".join(OUTLOOK_MODELS),
+                    "forecast_days": days, "timezone": "Asia/Jerusalem"}, session)
+    d = det["daily"]
+    out = []
+    for i, day in enumerate(d["time"]):
+        row = {"date": day}
+        for v in DAILY_VARS:
+            vals = [d.get(f"{v}_{m}", [None] * (i + 1))[i] for m in OUTLOOK_MODELS]
+            vals = [x for x in vals if x is not None]
+            if v == "weather_code":
+                row[v] = max(vals) if vals else None
+            else:
+                row[v] = round(statistics.median(vals), 1) if vals else None
+        row["models_mm"] = {m: d.get(f"precipitation_sum_{m}", [None] * (i + 1))[i] for m in OUTLOOK_MODELS}
+        out.append(row)
+    # ensemble chance of >= 1 mm in the day (ECMWF ENS + GEFS, equal weight)
+    probs = {}
+    for m in ("ecmwf_ifs025", "gfs025"):
+        try:
+            e = _get(ENS, {"latitude": lat, "longitude": lon, "elevation": elev,
+                           "hourly": "precipitation", "models": m, "forecast_days": days,
+                           "timezone": "Asia/Jerusalem"}, session)
+        except Exception as ex:
+            print(f"outlook ensemble {m} failed: {ex}")
+            continue
+        h = e["hourly"]
+        mem = [v for n, v in h.items() if n.startswith("precipitation")]
+        days_idx = {}
+        for i, t in enumerate(h["time"]):
+            days_idx.setdefault(t[:10], []).append(i)
+        for day, idx in days_idx.items():
+            sums = [sum((mm[i] or 0) for i in idx) for mm in mem if mm]
+            if sums and len(idx) >= 20:
+                probs.setdefault(day, []).append(sum(s >= 1.0 for s in sums) / len(sums))
+    for row in out:
+        p = probs.get(row["date"])
+        row["p_wet"] = round(sum(p) / len(p), 2) if p else None
+    return out
