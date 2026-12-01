@@ -49,7 +49,7 @@ BLOCK = {
         "rain": {"type": "string", "enum": RAIN_ENUM, "description": "strongest rain expected in the block"},
         "on_off": {"type": "boolean", "description": "rain comes and goes with dry breaks"},
         "chance": {"type": "integer", "description": "chance (0-100) that it rains at all at the place during this block"},
-        "note": {"type": "string", "description": "optional, max 8 Hebrew words, e.g. 'כל פעם כ-15 דקות, הפסקות של חצי שעה'. empty if nothing to add"},
+        "note": {"type": "string", "description": "optional, max 8 Hebrew words, only NEW info not already said by rain/on_off (never repeat e.g. \"גשם קל עם הפסקות\"), e.g. 'כל פעם כ-15 דקות, הפסקות של חצי שעה'. empty if nothing to add"},
     },
     "required": ["day", "start", "end", "rain", "on_off", "chance", "note"],
     "additionalProperties": False,
