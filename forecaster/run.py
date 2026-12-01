@@ -211,7 +211,10 @@ class Bot:
                 telegram.send(st, messages.HELP + "\n\n<b>התראות עכשיו:</b> "
                               + messages.MODE_HE[st.get("alert_mode", "smart")])
             elif c in ("/now", "עכשיו", "מה המצב"):
-                telegram.send(st, messages.brief(self.an, self.fc, now, "now"))
+                if not self.an:
+                    telegram.send(st, "רגע, אוסף נתונים (מכ\"ם ומודלים)... נסה שוב בעוד 2-3 דקות.")
+                else:
+                    telegram.send(st, messages.brief(self.an, self.fc, now, "now"))
             elif c == "/alerts":
                 order = ["smart", "all", "off"]
                 cur = st.get("alert_mode", "smart")
@@ -294,12 +297,12 @@ class Bot:
 
     def tick(self):
         now = datetime.now(config.TZ)
-        self._safe("commands", self.handle_commands, now)
         new_models = self._safe("models", self.step_models, now)
         new_radar = self._safe("radar", self.step_radar)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now)
         if an:
             self.an = an
+        self._safe("commands", self.handle_commands, now)
         if new_radar:
             self._safe("log_obs", self.log_obs, now)
         if new_models and self.an:

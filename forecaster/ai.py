@@ -94,7 +94,7 @@ def _client():
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return None
     import anthropic
-    return anthropic.Anthropic(max_retries=3)
+    return anthropic.Anthropic(max_retries=2, timeout=240.0)
 
 
 def _create(client, params):
