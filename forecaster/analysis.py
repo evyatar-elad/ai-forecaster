@@ -2,7 +2,7 @@
 timeline per location, plus rule-based advice. Works without the AI; the AI
 layer interprets this and writes the human forecast on top."""
 import statistics
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from . import config
 
@@ -43,32 +43,74 @@ def hourly_outlook(hours, now):
     return out
 
 
-def radar_now(loc_radar):
+def radar_now(loc_radar, outlook=None):
+    """Radar view of one point: raining now? when does rain start / end, how strong.
+    Beyond the 2-hour radar horizon, the end is estimated from the models."""
     past, fut = loc_radar["past"], loc_radar["future"]
     now_rate = past[-1]["rate"] or 0.0
     near_now = past[-1]["near"] or 0.0
     raining = now_rate >= 0.2
+    rates = [(f["t"], f["rate"] or 0) for f in fut]
     start = stop = None
+    i0 = 0
     if not raining:
-        for f in fut:
-            if (f["rate"] or 0) >= 0.2:
-                start = f["t"]
+        for i, (t, r) in enumerate(rates):
+            if r >= 0.2:
+                start, i0 = t, i
                 break
-    else:
-        for i, f in enumerate(fut):
-            if (f["rate"] or 0) < 0.2 and all((g["rate"] or 0) < 0.2 for g in fut[i:i + 3]):
-                stop = f["t"]
+    if raining or start:
+        for i in range(i0, len(rates)):
+            if all(r < 0.2 for _, r in rates[i:i + 3]):
+                stop = rates[i][0]
+                break
+    seg = [r for t, r in rates[i0:] if not stop or t < stop] if (raining or start) else []
+    peak = max([now_rate if raining else 0] + seg) if (raining or start) else 0.0
+    stop_model = None
+    if (raining or start) and not stop and outlook:
+        # radar sees only 2 h ahead: first 2 dry-ish model hours after that
+        horizon = fut[-1]["t"] if fut else 0
+        for j in range(len(outlook) - 1):
+            tj = datetime.fromisoformat(outlook[j]["t"]).replace(tzinfo=config.TZ).timestamp()
+            if tj < horizon:
+                continue
+            if outlook[j]["p"] < 0.35 and outlook[j + 1]["p"] < 0.35:
+                stop_model = outlook[j]["t"]
                 break
     last_rain = None
     for p in reversed(past):
         if (p["rate"] or 0) >= 0.2:
             last_rain = p["t"]
             break
-    peak = max([now_rate] + [f["rate"] or 0 for f in fut])
     return {"raining": raining, "rate": now_rate, "near": near_now,
             "cls": rain_class(now_rate)[1], "start": start, "stop": stop,
-            "last_rain": last_rain, "peak": round(peak, 1), "peak_cls": rain_class(peak)[1],
+            "stop_model": stop_model, "last_rain": last_rain,
+            "peak": round(peak, 1), "peak_cls": rain_class(max(peak, 0.2))[1] if peak else "",
             "nearest_km": loc_radar.get("nearest_km")}
+
+
+def episodes(outlook, hours=48):
+    """Rain episodes from the hourly model outlook: start, end, strength, chance."""
+    eps, cur = [], None
+    for h in outlook[:hours]:
+        wet = h["p"] >= 0.35
+        if wet:
+            if not cur:
+                cur = {"start": h["t"], "end": h["t"], "p": h["p"], "mm": h["mm"] or 0,
+                       "heavy": h.get("p_heavy") or 0}
+            else:
+                cur["end"] = h["t"]
+                cur["p"] = max(cur["p"], h["p"])
+                cur["mm"] = max(cur["mm"], h["mm"] or 0)
+                cur["heavy"] = max(cur["heavy"], h.get("p_heavy") or 0)
+        elif cur:
+            eps.append(cur)
+            cur = None
+    if cur:
+        eps.append(cur)
+    for e in eps:
+        e["cls"] = rain_class(max(e["mm"], 0.2))[1]
+        e["showery"] = e["p"] < 0.7
+    return eps
 
 
 def advice(outlook, rnow, hours=12):
@@ -141,7 +183,7 @@ def build(models_data, radar_data, now=None):
     for k, (name, *_rest) in config.LOCATIONS.items():
         ol = hourly_outlook(models_data["hours"][k], now) if models_data else []
         outlooks[k] = ol
-        rn = radar_now(radar_data["locations"][k]) if radar_data else None
+        rn = radar_now(radar_data["locations"][k], ol) if radar_data else None
         res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn,
                                "outlook": ol[:48], "advice": advice(ol, rn)}
     for reg in config.REGIONS:

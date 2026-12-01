@@ -7,6 +7,7 @@ The web site goes to the gh-pages branch as a single force-pushed commit
 (images every few minutes would bloat main's history); state and logs are
 committed to main."""
 import argparse
+import html
 import json
 import os
 import shutil
@@ -97,6 +98,8 @@ class Bot:
         self.radar = None
         self.an = None
         self.fc = load(os.path.join(DATA, "forecast.json"), None)
+        if self.fc and "why" not in self.fc:      # old format -> redo
+            self.fc = None
         self.syn_text = self.state.get("syn_text")
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
@@ -189,37 +192,81 @@ class Bot:
             print("AI failed:", meta)
             st["ai_error"] = f"{now:%d/%m %H:%M}: {meta}"
 
-    def handle_commands(self, now):
-        for c in telegram.poll(self.state):
-            c = c.split("@")[0].strip().lower()
+    def setup_telegram(self):
+        ver = 2
+        if self.state.get("tg_cmds") != ver:
+            if telegram.call("setMyCommands", commands=[{"command": c, "description": d}
+                                                        for c, d in messages.COMMANDS]):
+                self.state["tg_cmds"] = ver
+
+    def handle_commands(self, now, wait=0):
+        msgs = telegram.poll(self.state, wait)
+        for raw in msgs:
+            c = raw.split("@")[0].strip().lower()
+            st = self.state
             if c in ("/start", "/help", "עזרה"):
-                telegram.send(self.state,
-                              "שלום! אני החזאי האישי שלך.\n"
-                              "/now - מצב ותחזית עכשיו\n/tlv - התראות גשם לגוש דן (הפעלה/כיבוי)\n"
-                              "/jlm - התראות גשם לירושלים (הפעלה/כיבוי)\n"
-                              "כל בוקר ב-06:30 תחזית, וב-20:30 תחזית למחר. "
-                              "התראה כשגשם מתקרב לפי המכ\"ם.")
+                telegram.send(st, messages.HELP + "\n\n<b>התראות עכשיו:</b> "
+                              + messages.MODE_HE[st.get("alert_mode", "smart")])
             elif c in ("/now", "עכשיו", "מה המצב"):
-                telegram.send(self.state, messages.brief(self.an, self.fc, now, "now"))
+                telegram.send(st, messages.brief(self.an, self.fc, now, "now"))
+            elif c == "/alerts":
+                order = ["smart", "all", "off"]
+                cur = st.get("alert_mode", "smart")
+                st["alert_mode"] = order[(order.index(cur) + 1) % 3]
+                st.pop("quiet_until", None)
+                telegram.send(st, "התראות: " + messages.MODE_HE[st["alert_mode"]]
+                              + "\n(שליחה נוספת של /alerts מחליפה לסוג הבא)")
+            elif c == "/quiet":
+                nxt = now.replace(hour=6, minute=30, second=0, microsecond=0)
+                if nxt <= now:
+                    nxt = nxt.fromtimestamp(nxt.timestamp() + 86400, config.TZ)
+                st["quiet_until"] = int(nxt.timestamp())
+                telegram.send(st, f"בסדר, בלי התראות עד {nxt:%H:%M} {messages.day_name(nxt)}. "
+                                  "תחזית הבוקר תגיע כרגיל, בשקט.")
             elif c in ("/tlv", "/jlm"):
                 reg = "dan" if c == "/tlv" else "jlm"
-                regs = set(self.state.get("alert_regions", ["dan"]))
+                regs = set(st.get("alert_regions", ["dan"]))
                 regs ^= {reg}
-                self.state["alert_regions"] = sorted(regs)
+                st["alert_regions"] = sorted(regs)
                 on = "פעילות" if reg in regs else "כבויות"
-                telegram.send(self.state, f"התראות גשם ל{config.REGIONS[reg]}: {on}")
+                telegram.send(st, f"התראות גשם ל{config.REGIONS[reg]}: {on}")
             elif c == "/ai":
-                self.state["force_ai"] = True
+                st["force_ai"] = True
+                telegram.send(st, "מכין ניתוח חדש, זה לוקח כדקה...", silent=True)
+            elif c.startswith("/"):
+                telegram.send(st, "לא מכיר את הפקודה הזו. /help לרשימה.")
+            else:
+                self.answer_free_text(raw, now)
+        if msgs:
+            save(STATE, self.state)
+
+    def answer_free_text(self, text, now):
+        st = self.state
+        today = now.strftime("%Y-%m-%d")
+        if st.get("qa_day") != today:
+            st["qa_day"], st["qa_count"] = today, 0
+        if st["qa_count"] >= 40:
+            telegram.send(st, "הגעתי למכסת השאלות להיום (40). אפשר /now.")
+            return
+        if not self.an or not self.models:
+            telegram.send(st, "עוד אין לי נתונים, נסה בעוד כמה דקות.")
+            return
+        telegram.call("sendChatAction", chat_id=st.get("tg_chat"), action="typing")
+        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text)
+        reply = ai.answer(text, digest, self.fc, now.strftime("%A %d/%m/%Y %H:%M"),
+                          usage_path=os.path.join(DATA, "ai_usage.json"))
+        st["qa_count"] += 1
+        telegram.send(st, html.escape(reply))
 
     def step_briefs(self, now):
         st = self.state
         today = now.strftime("%Y-%m-%d")
         hm = now.hour * 60 + now.minute
         if (st.get("morning") != today and config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60):
-            if telegram.send(st, messages.brief(self.an, self.fc, now, "morning")):
+            if telegram.send(st, messages.brief(self.an, self.fc, now, "morning"), silent=True):
                 st["morning"] = today
         if st.get("evening") != today and config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60:
-            if telegram.send(st, messages.brief(self.an, self.fc, now, "evening")):
+            if telegram.send(st, messages.brief(self.an, self.fc, now, "evening"), silent=True):
                 st["evening"] = today
 
     def build_page(self, now):
@@ -243,9 +290,9 @@ class Bot:
         if reason:
             self.step_ai(now, reason)
         if new_radar:
-            lines = messages.check_alerts(self.radar, self.state, int(time.time()))
-            if lines:
-                telegram.send(self.state, "\n".join(lines) + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>')
+            for text, sound in messages.check_alerts(self.radar, self.an, self.state, now):
+                telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
+                              silent=not sound)
         self.step_briefs(now)
         self.build_page(now)
         self.state["last_tick"] = int(time.time())
@@ -260,6 +307,7 @@ def main():
     ap.add_argument("--no-git", action="store_true")
     args = ap.parse_args()
     bot = Bot()
+    bot.setup_telegram()
     end = time.time() + args.minutes * 60
     last_site = last_data = 0
     while True:
@@ -280,7 +328,15 @@ def main():
                 traceback.print_exc()
         if args.once or time.time() + args.interval * 60 > end:
             break
-        time.sleep(max(10, args.interval * 60 - (time.time() - t0)))
+        # wait for the next tick, answering Telegram messages right away (long polling)
+        while time.time() - t0 < args.interval * 60:
+            try:
+                bot.handle_commands(datetime.now(config.TZ), wait=25)
+                if bot.state.get("force_ai"):
+                    break
+            except Exception:
+                traceback.print_exc()
+                time.sleep(20)
     if not args.no_git:
         publish_site()
         commit_data(f"data {datetime.now(config.TZ):%d/%m %H:%M}")

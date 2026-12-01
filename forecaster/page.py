@@ -4,7 +4,8 @@ from datetime import datetime
 
 from . import config
 from .analysis import _local, rain_class
-from .messages import CONF_HE, RAIN_HE, day_name
+from .analysis import episodes
+from .messages import CONF_HE, RAIN_HE, day_name, radar_line
 
 e = html.escape
 COLORS = {"none": "var(--dry)", "drizzle": "#a6dcff", "light": "#5fb4ff", "moderate": "#1f6fe0",
@@ -111,7 +112,7 @@ def models_table(outlook, hours=48):
 def build(path, an, fc, fc_meta, radar_data, now, status):
     now_iso = now.strftime("%Y-%m-%dT%H:00")
     parts = []
-    parts.append(f'<div id="stale">⚠️ הדף לא התעדכן כבר זמן רב - ייתכן שיש תקלה בבוט.</div>')
+    parts.append('<div id="stale">⚠️ הדף לא התעדכן כבר זמן רב - ייתכן שיש תקלה בבוט.</div>')
     parts.append(f'<h1>🌦 החזאי האישי</h1><div class="mute">עודכן {now:%H:%M} {day_name(now)}'
                  + (f' · מכ"ם {_local(radar_data["time"]):%H:%M}' if radar_data else "")
                  + (f' · ניתוח AI {_local(fc_meta["t"]):%H:%M}' if fc_meta else "") + "</div>")
@@ -123,12 +124,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status):
         locs = []
         for k, loc in an["locations"].items():
             r = loc["radar"]
-            if r["raining"]:
-                st = f"יורד עכשיו: {r['cls']}" + (f", צפוי להיפסק בסביבות {_local(r['stop']):%H:%M}" if r["stop"] else "")
-            elif r["start"]:
-                st = f"גשם צפוי בסביבות {_local(r['start']):%H:%M}"
-            else:
-                st = "יבש בשעתיים הקרובות" + (f" · הגשם הקרוב במרחק {r['nearest_km']:.0f} ק\"מ" if r["nearest_km"] is not None and r["nearest_km"] < 80 else "")
+            st = radar_line(r)
+            if not r["raining"] and not r["start"] and r["nearest_km"] is not None and r["nearest_km"] < 80:
+                st += f" · הגשם הקרוב במרחק {r['nearest_km']:.0f} ק\"מ"
             wet = " wet" if r["raining"] or r["start"] else ""
             locs.append(f'<div class="loc{wet}"><b>{e(loc["name"])}</b><span class="mute">{e(st)}</span>'
                         f'{radar_strip(radar_data["locations"][k])}</div>')
@@ -139,13 +137,27 @@ def build(path, an, fc, fc_meta, radar_data, now, status):
 
     if fc:
         parts.append(f'<div class="card"><div class="head">{e(fc["headline"])}</div>'
-                     f'<p>{e(fc["synoptic"])}</p><p class="mute"><b>המודלים:</b> {e(fc["models"])}<br>'
-                     f'ודאות: {CONF_HE.get(fc["confidence"], "")}</p></div>')
+                     f'<p>{e(fc.get("why", ""))}</p><p class="mute">ודאות {CONF_HE.get(fc["confidence"], "")}: '
+                     f'{e(fc.get("confidence_text", ""))}</p></div>')
     for reg, regname in config.REGIONS.items():
         ai = next((r for r in (fc or {}).get("regions", []) if r["region"] == reg), None)
         rep = next(k for k, v in config.LOCATIONS.items() if v[3] == reg)
         adv = an["locations"][rep]["advice"] or {}
-        body = [f"<h2>{e(regname)}</h2>", legend(), timeline(an["regions"][reg]["outlook"], now_iso)]
+        roll = an["regions"][reg]["outlook"]
+        body = [f"<h2>{e(regname)}</h2>", legend(), timeline(roll, now_iso)]
+        eps = episodes(roll, 48)
+        if eps:
+            li = []
+            for ep in eps[:8]:
+                d0 = datetime.fromisoformat(ep["start"])
+                endh = (int(ep["end"][11:13]) + 1) % 24
+                kind = "ממטרים לסירוגין" if ep["showery"] else ep["cls"]
+                strong = ", לפעמים חזק" if ep["heavy"] >= 0.15 else ""
+                li.append(f"<li><b>{day_name(d0)} {ep['start'][11:16]}-{endh:02d}:00</b> {kind}{strong} "
+                          f"({round(ep['p']*100)}%)</li>")
+            body.append(f'<h3>מתי גשם (לפי המודלים)</h3><ul class="periods">{"".join(li)}</ul>')
+        else:
+            body.append("<p>☀️ בלי גשם ב-48 השעות הקרובות לפי המודלים.</p>")
         if ai:
             body.append(f"<h3>עכשיו</h3><p>{e(ai['now'])}</p><h3>היום</h3><p>{e(ai['today'])}</p>"
                         f"<h3>בלילה</h3><p>{e(ai['tonight'])}</p><h3>מחר</h3><p>{e(ai['tomorrow'])}</p>")
@@ -161,7 +173,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status):
         body.append(f"<details><summary>השוואת מודלים</summary>{models_table(an['regions'][reg]['outlook'])}</details>")
         parts.append(f'<div class="card">{"".join(body)}</div>')
     if fc:
-        parts.append(f'<div class="card"><h2>הימים הבאים</h2><p>{e(fc["next_days"])}</p></div>')
+        parts.append(f'<div class="card"><h2>הימים הבאים</h2><p>{e(fc["next_days"])}</p>'
+                     + (f'<details><summary>למה (הסבר מקצועי)</summary><p>{e(fc["tech"])}</p></details>'
+                        if fc.get("tech") else "") + '</div>')
 
     parts.append('<div class="card"><h2>מפת מכ"ם חיה</h2><div id="map"></div>'
                  '<p class="mute">שכבת מכ"ם: RainViewer, תמונות של השעתיים האחרונות בלופ.</p>'

@@ -15,7 +15,11 @@ def call(method, **params):
     tok = _token()
     if not tok:
         return None
-    r = requests.post(API.format(token=tok, method=method), json=params, timeout=40)
+    try:
+        r = requests.post(API.format(token=tok, method=method), json=params, timeout=60)
+    except requests.RequestException as ex:
+        print(f"telegram {method}: {ex}")
+        return None
     try:
         data = r.json()
     except ValueError:
@@ -26,9 +30,14 @@ def call(method, **params):
     return data["result"]
 
 
-def poll(state):
-    """-> list of command strings from the owner. Learns the chat id."""
-    res = call("getUpdates", offset=state.get("tg_offset", 0), timeout=0,
+def poll(state, wait=0):
+    """-> list of messages from the owner. Learns the chat id. wait = long-poll seconds."""
+    if not _token():
+        if wait:
+            import time
+            time.sleep(wait)
+        return []
+    res = call("getUpdates", offset=state.get("tg_offset", 0), timeout=wait,
                allowed_updates=["message"])
     cmds = []
     for u in res or []:
