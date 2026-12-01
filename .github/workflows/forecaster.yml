@@ -1,0 +1,53 @@
+name: forecaster
+
+# One job runs the loop for ~5.5 hours, then starts the next one.
+# GitHub's schedule is unreliable, so it is only a backup.
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to run (minutes)"
+        default: "330"
+  schedule:
+    - cron: "17 */2 * * *"
+  push:
+    branches: [main]
+    paths: ["forecaster/**", ".github/workflows/**", "requirements.txt"]
+
+concurrency:
+  group: forecaster
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: git identity
+        run: |
+          git config user.name "forecaster"
+          git config user.email "forecaster@users.noreply.github.com"
+      - name: run forecaster
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MPLBACKEND: Agg
+        run: python -m forecaster.run --minutes "${{ inputs.minutes || '330' }}"
+      - name: start the next run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run forecaster.yml --ref main

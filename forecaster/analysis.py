@@ -1,0 +1,195 @@
+"""Deterministic layer: blend radar nowcast (0-2 h) and models (2-72 h) into a
+timeline per location, plus rule-based advice. Works without the AI; the AI
+layer interprets this and writes the human forecast on top."""
+import statistics
+from datetime import datetime, timedelta
+
+from . import config
+
+
+def rain_class(rate):
+    key, he = "none", "יבש"
+    for thr, k, h in config.RAIN_CLASSES:
+        if rate is not None and rate >= thr:
+            key, he = k, h
+    return key, he
+
+
+def _local(ts):
+    return datetime.fromtimestamp(ts, config.TZ)
+
+
+def hourly_outlook(hours, now):
+    """Model hours from now on: probability + typical intensity."""
+    out = []
+    now_h = now.replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    for row in hours:
+        t = datetime.fromisoformat(row["t"])
+        if t < now_h:
+            continue
+        n = row["n"] or 1
+        det_p = row["n_wet"] / n
+        ens = row.get("ens") or {}
+        p = det_p if "p02" not in ens else 0.5 * det_p + 0.5 * ens["p02"]
+        wet = [v for v in row["precip"].values() if v >= 0.2]
+        inten = statistics.median(wet) if wet else 0.0
+        k, he = rain_class(inten if p >= 0.35 else 0.0)
+        out.append({
+            "t": row["t"], "p": round(p, 2), "mm": round(inten, 1),
+            "p_heavy": (ens or {}).get("p4"), "cls": k, "cls_he": he,
+            "temp": row["temp"], "feels": row["feels"], "wind": row["wind"],
+            "gust": row["gust"], "cloud": row["cloud"], "models": row["precip"],
+        })
+    return out
+
+
+def radar_now(loc_radar):
+    past, fut = loc_radar["past"], loc_radar["future"]
+    now_rate = past[-1]["rate"] or 0.0
+    near_now = past[-1]["near"] or 0.0
+    raining = now_rate >= 0.2
+    start = stop = None
+    if not raining:
+        for f in fut:
+            if (f["rate"] or 0) >= 0.2:
+                start = f["t"]
+                break
+    else:
+        for i, f in enumerate(fut):
+            if (f["rate"] or 0) < 0.2 and all((g["rate"] or 0) < 0.2 for g in fut[i:i + 3]):
+                stop = f["t"]
+                break
+    last_rain = None
+    for p in reversed(past):
+        if (p["rate"] or 0) >= 0.2:
+            last_rain = p["t"]
+            break
+    peak = max([now_rate] + [f["rate"] or 0 for f in fut])
+    return {"raining": raining, "rate": now_rate, "near": near_now,
+            "cls": rain_class(now_rate)[1], "start": start, "stop": stop,
+            "last_rain": last_rain, "peak": round(peak, 1), "peak_cls": rain_class(peak)[1],
+            "nearest_km": loc_radar.get("nearest_km")}
+
+
+def advice(outlook, rnow, hours=12):
+    """Rule-based fallback advice for the coming hours."""
+    nxt = outlook[:hours]
+    if not nxt:
+        return {}
+    pmax = max(h["p"] for h in nxt)
+    heavy = max((h["p_heavy"] or 0) for h in nxt)
+    mm_max = max(h["mm"] for h in nxt)
+    feels = [h["feels"] for h in nxt if h["feels"] is not None]
+    fmin = min(feels) if feels else None
+    gust = max((h["gust"] or 0) for h in nxt)
+    if rnow and rnow["raining"]:
+        bike = "יורד גשם עכשיו - עדיף לא לרכוב"
+    elif rnow and rnow["start"]:
+        bike = f"גשם צפוי להגיע ב-{_local(rnow['start']):%H:%M} - לרכוב רק לנסיעה קצרה לפני כן"
+    elif pmax < 0.2:
+        bike = "אפשר לרכוב"
+    elif pmax < 0.5:
+        bike = "אפשר לרכוב, עם סיכון למקלחת קצרה - לבדוק את המכ\"ם לפני היציאה"
+    else:
+        bike = "סיכוי גבוה לגשם - עדיף בלי אופניים, או רק בהפסקות"
+    if gust >= 50:
+        bike += f"; משבי רוח עד {gust:.0f} קמ\"ש"
+    if pmax < 0.2:
+        walk = "בלי מטריה"
+    elif heavy >= 0.2 or mm_max >= 4:
+        walk = "מטריה ונעלי גשם (צפויות שלוליות)"
+    elif mm_max >= 1:
+        walk = "מטריה"
+    else:
+        walk = "אולי מטריה קטנה, בעיקר טפטוף"
+    if fmin is None:
+        cloth = ""
+    elif fmin < 8:
+        cloth = "מעיל חורף"
+    elif fmin < 13:
+        cloth = "מעיל או סוודר עבה"
+    elif fmin < 17:
+        cloth = "סווטשירט או ז'קט קל"
+    elif fmin < 22:
+        cloth = "שרוול ארוך דק / שכבה קלה לערב"
+    else:
+        cloth = "קצר"
+    return {"bike": bike, "walk": walk, "clothing": cloth,
+            "p_max": pmax, "feels_min": fmin, "gust_max": gust}
+
+
+def region_rollup(outlooks, region):
+    """median over the region's points, hour by hour."""
+    keys = [k for k, v in config.LOCATIONS.items() if v[3] == region]
+    rows = list(zip(*[outlooks[k] for k in keys]))
+    out = []
+    for grp in rows:
+        med = lambda f: (round(statistics.median([g[f] for g in grp if g[f] is not None]), 1)
+                         if any(g[f] is not None for g in grp) else None)
+        out.append({"t": grp[0]["t"], "p": max(g["p"] for g in grp), "mm": med("mm"),
+                    "p_heavy": max((g["p_heavy"] or 0) for g in grp),
+                    "temp": med("temp"), "feels": med("feels"), "wind": med("wind"),
+                    "gust": med("gust"), "cloud": med("cloud"),
+                    "models": grp[0]["models"]})
+    return out
+
+
+def build(models_data, radar_data, now=None):
+    now = now or datetime.now(config.TZ)
+    res = {"generated": int(now.timestamp()), "locations": {}, "regions": {}}
+    outlooks = {}
+    for k, (name, *_rest) in config.LOCATIONS.items():
+        ol = hourly_outlook(models_data["hours"][k], now) if models_data else []
+        outlooks[k] = ol
+        rn = radar_now(radar_data["locations"][k]) if radar_data else None
+        res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn,
+                               "outlook": ol[:48], "advice": advice(ol, rn)}
+    for reg in config.REGIONS:
+        roll = region_rollup(outlooks, reg) if models_data else []
+        res["regions"][reg] = {"name": config.REGIONS[reg], "outlook": roll[:72]}
+    return res
+
+
+def ai_digest(an, models_data, radar_data, synoptic_text):
+    """Compact text table for the AI: hourly next 24 h, 3-hourly to 72 h."""
+    lines = []
+    up = models_data["upper"]
+    for reg in config.REGIONS:
+        lines.append(f"## {reg} ({config.REGIONS[reg]})")
+        lines.append("time | P(rain>=0.2mm/h) | P(>=4mm/h) | median wet mm/h | models mm/h "
+                     "| T | feels | wind | gust | cloud%")
+        for i, h in enumerate(an["regions"][reg]["outlook"]):
+            if i >= 24 and i % 3:
+                continue
+            mods = " ".join(f"{m}:{v}" for m, v in h["models"].items())
+            lines.append(f"{h['t'][5:16]} | {h['p']:.2f} | {h['p_heavy'] or 0:.2f} | {h['mm']} | {mods} "
+                         f"| {h['temp']} | {h['feels']} | {h['wind']} | {h['gust']} | {h['cloud']}")
+    if not up:
+        up = {"dan": {"time": []}, "sst": {"time": [], "sea_surface_temperature": []}}
+    lines.append("\n## Upper air over Tel Aviv (ECMWF), 3-hourly; SST off Tel Aviv")
+    lines.append("time | T850 | T500 | Z500 m | MSLP | wind850 dir/speed | wind500 dir/speed | SST | SST-T850")
+    sst = dict(zip(up["sst"]["time"], up["sst"]["sea_surface_temperature"]))
+    d = up["dan"]
+    nowiso = datetime.now(config.TZ).strftime("%Y-%m-%dT%H:00")
+    for i, t in enumerate(d["time"]):
+        if t < nowiso or i % 3:
+            continue
+        s = sst.get(t)
+        t850 = d["temperature_850hPa"][i]
+        diff = round(s - t850, 1) if s is not None and t850 is not None else None
+        lines.append(f"{t[5:16]} | {t850} | {d['temperature_500hPa'][i]} | {d['geopotential_height_500hPa'][i]} "
+                     f"| {d['pressure_msl'][i]} | {d['wind_direction_850hPa'][i]}/{d['wind_speed_850hPa'][i]} "
+                     f"| {d['wind_direction_500hPa'][i]}/{d['wind_speed_500hPa'][i]} | {s} | {diff}")
+    lines.append("\n## Synoptic (ECMWF grid)\n" + (synoptic_text or "n/a"))
+    if radar_data:
+        m = radar_data["motion"]
+        lines.append(f"\n## Radar now ({_local(radar_data['time']):%H:%M}): wet area {radar_data['area_wet_km2']} km2 "
+                     f"in domain 31-34N/33-36E, max {radar_data['max_rate']} mm/h, echoes move from "
+                     f"{m['from_deg']} deg at {m['speed_kmh']} km/h")
+        for k, loc in an["locations"].items():
+            r = loc["radar"]
+            fut = radar_data["locations"][k]["future"]
+            seq = " ".join(f"{(f['rate'] or 0):.1f}" for f in fut)
+            lines.append(f"- {k}: now {r['rate']} mm/h (max within 3 km {r['near']}), nearest rain "
+                         f"{r['nearest_km']} km; nowcast next 2h every 10 min: {seq}")
+    return "\n".join(lines)

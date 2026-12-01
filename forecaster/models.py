@@ -1,0 +1,178 @@
+"""Numerical model data (raw model output via Open-Meteo, no one's forecast text):
+- deterministic: several global/regional models side by side, hourly
+- ensembles: ECMWF ENS (51), GEFS (31), ICON-EPS (40) -> real probabilities
+- local diagnostics: 850/500 hPa temperature, 500 hPa height, CAPE, sea
+  surface temperature (sea-air contrast drives coastal winter showers)
+"""
+import statistics
+import time
+
+import requests
+
+from . import config
+
+FC = "https://api.open-meteo.com/v1/forecast"
+ENS = "https://ensemble-api.open-meteo.com/v1/ensemble"
+MARINE = "https://marine-api.open-meteo.com/v1/marine"
+UA = {"User-Agent": "ai-forecaster/1.0 (personal weather bot)"}
+
+SFC_VARS = ["precipitation", "showers", "temperature_2m", "apparent_temperature",
+            "relative_humidity_2m", "wind_speed_10m", "wind_gusts_10m",
+            "wind_direction_10m", "cloud_cover", "weather_code", "cape"]
+UPPER_VARS = ["temperature_850hPa", "temperature_500hPa", "geopotential_height_500hPa",
+              "pressure_msl", "wind_speed_850hPa", "wind_direction_850hPa",
+              "wind_speed_500hPa", "wind_direction_500hPa", "freezing_level_height"]
+
+
+def _get(url, params, session, tries=3):
+    s = session or requests
+    r = None
+    for i in range(tries):
+        try:
+            r = s.get(url, params=params, headers=UA, timeout=90)
+        except requests.RequestException as e:
+            print(f"retry {url}: {e}")
+            time.sleep(5 * (i + 1))
+            continue
+        if r.status_code == 200:
+            return r.json()
+        if r.status_code == 429 or r.status_code >= 500:
+            time.sleep(5 * (i + 1))
+            continue
+        raise RuntimeError(f"{url} {r.status_code}: {r.text[:200]}")
+    raise RuntimeError(f"{url}: failed after {tries} tries"
+                       + (f" ({r.status_code} {r.text[:200]})" if r is not None else ""))
+
+
+def _coords():
+    keys = list(config.LOCATIONS)
+    lats = ",".join(str(config.LOCATIONS[k][1]) for k in keys)
+    lons = ",".join(str(config.LOCATIONS[k][2]) for k in keys)
+    elev = ",".join(str(config.LOCATIONS[k][4]) for k in keys)
+    return keys, lats, lons, elev
+
+
+def fetch_deterministic(session=None):
+    keys, lats, lons, elev = _coords()
+    data = _get(FC, {
+        "latitude": lats, "longitude": lons, "elevation": elev,
+        "hourly": ",".join(SFC_VARS),
+        "models": ",".join(config.DET_MODELS),
+        "forecast_days": config.FORECAST_DAYS, "past_days": 1,
+        "timezone": "Asia/Jerusalem",
+    }, session)
+    if isinstance(data, dict):
+        data = [data]
+    out = {}
+    for k, d in zip(keys, data):
+        h = d["hourly"]
+        per = {}
+        for m in config.DET_MODELS:
+            per[m] = {v: h.get(f"{v}_{m}") for v in SFC_VARS}
+        out[k] = {"time": h["time"], "models": per}
+    return out
+
+
+def fetch_ensemble(session=None):
+    keys, lats, lons, elev = _coords()
+    out = {k: {} for k in keys}
+    for m in config.ENS_MODELS:
+        try:
+            data = _get(ENS, {
+                "latitude": lats, "longitude": lons, "elevation": elev,
+                "hourly": "precipitation,temperature_2m",
+                "models": m, "forecast_days": config.FORECAST_DAYS,
+                "timezone": "Asia/Jerusalem",
+            }, session)
+        except Exception as e:                      # one ensemble missing is OK
+            print(f"ensemble {m} failed: {e}")
+            continue
+        if isinstance(data, dict):
+            data = [data]
+        for k, d in zip(keys, data):
+            h = d["hourly"]
+            mem = [v for n, v in h.items() if n.startswith("precipitation")]
+            out[k][m] = {"time": h["time"], "members": mem}
+    return out
+
+
+def fetch_upper(session=None):
+    """Upper-air diagnostics over Tel Aviv and Jerusalem (ECMWF)."""
+    data = _get(FC, {
+        "latitude": "32.08,31.78", "longitude": "34.78,35.2",
+        "hourly": ",".join(UPPER_VARS), "models": "ecmwf_ifs025",
+        "forecast_days": config.FORECAST_DAYS, "timezone": "Asia/Jerusalem",
+    }, session)
+    try:
+        sst = _get(MARINE, {"latitude": 32.1, "longitude": 34.6,
+                            "hourly": "sea_surface_temperature",
+                            "forecast_days": config.FORECAST_DAYS,
+                            "timezone": "Asia/Jerusalem"}, session)["hourly"]
+    except Exception as e:                      # nice to have, not critical
+        print(f"SST failed: {e}")
+        sst = {"time": [], "sea_surface_temperature": []}
+    return {"dan": data[0]["hourly"], "jlm": data[1]["hourly"], "sst": sst}
+
+
+# ---------- derived ----------
+def _hour_probs(ens_k, t_index_map):
+    """pooled member probabilities per hour (each model weighted equally)."""
+    res = {}
+    for m, e in ens_k.items():
+        for i, t in enumerate(e["time"]):
+            vals = [mem[i] for mem in e["members"] if mem and mem[i] is not None]
+            if not vals:
+                continue
+            p = res.setdefault(t, {"p02": [], "p1": [], "p4": [], "mean": []})
+            n = len(vals)
+            p["p02"].append(sum(v >= 0.2 for v in vals) / n)
+            p["p1"].append(sum(v >= 1.0 for v in vals) / n)
+            p["p4"].append(sum(v >= 4.0 for v in vals) / n)
+            p["mean"].append(sum(vals) / n)
+    return {t: {k: round(sum(v) / len(v), 2) for k, v in p.items()} for t, p in res.items()}
+
+
+def summarize(det, ens):
+    """Per location, per hour: model spread + ensemble probabilities."""
+    out = {}
+    for k, d in det.items():
+        probs = _hour_probs(ens.get(k, {}), None)
+        hours = []
+        for i, t in enumerate(d["time"]):
+            row = {"t": t, "precip": {}, "n_wet": 0, "n": 0}
+            temps, feels, wind, gust, cloud = [], [], [], [], []
+            for m, v in d["models"].items():
+                p = (v["precipitation"] or [None] * (i + 1))[i]
+                if p is not None:
+                    row["precip"][config.DET_MODELS[m]] = round(p, 1)
+                    row["n"] += 1
+                    row["n_wet"] += p >= 0.2
+                for arr, name in ((temps, "temperature_2m"), (feels, "apparent_temperature"),
+                                  (wind, "wind_speed_10m"), (gust, "wind_gusts_10m"),
+                                  (cloud, "cloud_cover")):
+                    x = (v.get(name) or [None] * (i + 1))[i]
+                    if x is not None:
+                        arr.append(x)
+            med = lambda a: round(statistics.median(a), 1) if a else None
+            row.update({
+                "precip_med": med(list(row["precip"].values())),
+                "precip_max": max(row["precip"].values()) if row["precip"] else None,
+                "temp": med(temps), "feels": med(feels), "wind": med(wind),
+                "gust": med(gust), "cloud": med(cloud),
+                "ens": probs.get(t),
+            })
+            hours.append(row)
+        out[k] = hours
+    return out
+
+
+def run(session=None):
+    det = fetch_deterministic(session)
+    ens = fetch_ensemble(session)
+    try:
+        upper = fetch_upper(session)
+    except Exception as e:
+        print(f"upper air failed: {e}")
+        upper = None
+    return {"fetched": int(time.time()), "hours": summarize(det, ens), "upper": upper,
+            "ens_models": sorted({m for k in ens for m in ens[k]})}

@@ -1,0 +1,8 @@
+requests>=2.32,<3
+numpy>=2.2,<3
+pillow>=11
+matplotlib>=3.9,<4
+scipy>=1.14
+pysteps>=1.21,<2
+opencv-python-headless>=4.10
+anthropic>=2,<3

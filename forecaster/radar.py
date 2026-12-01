@@ -1,0 +1,212 @@
+"""Radar: fetch the last 2 hours of composite radar (RainViewer tiles), turn
+colours back into dBZ -> rain rate, estimate motion (pysteps, Lucas-Kanade)
+and extrapolate 2 hours ahead. Output: per location, rain rate now, in the
+past 2 hours and every 10 minutes for the next 2 hours.
+
+This is our own nowcast from raw radar echoes, not anyone's forecast.
+"""
+import csv
+import io
+import math
+import os
+import time
+
+import numpy as np
+import requests
+from PIL import Image
+
+from . import config
+
+API = "https://api.rainviewer.com/public/weather-maps.json"
+COLOR_SCHEME = 2  # "Universal Blue"; the free API serves only this scheme
+TILE = 256
+UA = {"User-Agent": "ai-forecaster/1.0 (personal weather bot)"}
+
+
+# ---------- colour -> dBZ ----------
+def _load_palette():
+    path = os.path.join(os.path.dirname(__file__), "radar_colors.csv")
+    with open(path, encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    col = rows[0].index("Universal Blue")
+    cols, dbz = [], []
+    for r in rows[1:]:
+        h = r[col].lstrip("#")
+        rgba = tuple(int(h[i:i + 2], 16) for i in (0, 2, 4, 6))
+        if rgba[3] == 0:
+            continue
+        cols.append(rgba)
+        dbz.append(float(r[0]))
+    return np.array(cols, dtype=np.float32), np.array(dbz, dtype=np.float32)
+
+
+_PAL, _PAL_DBZ = _load_palette()
+
+
+def rgba_to_dbz(img: np.ndarray) -> np.ndarray:
+    """img: HxWx4 uint8 -> dBZ (nan where no echo)."""
+    h, w, _ = img.shape
+    flat = img.reshape(-1, 4).astype(np.float32)
+    out = np.full(h * w, np.nan, dtype=np.float32)
+    mask = flat[:, 3] > 0
+    if mask.any():
+        px = flat[mask]
+        uniq, inv = np.unique(px, axis=0, return_inverse=True)
+        # nearest palette colour (RGB + alpha), per unique colour only
+        d = ((uniq[:, None, :] - _PAL[None, :, :]) ** 2).sum(-1)
+        out[mask] = _PAL_DBZ[d.argmin(1)][inv.ravel()]
+    return out.reshape(h, w)
+
+
+def dbz_to_rate(dbz):
+    """Marshall-Palmer, mm/h. Below 10 dBZ = 0 (noise, clutter)."""
+    z = np.power(10.0, np.nan_to_num(dbz, nan=-99) / 10.0)
+    r = np.power(z / 200.0, 1 / 1.6)
+    return np.where(np.nan_to_num(dbz, nan=-99) >= 10, r, 0.0).astype(np.float32)
+
+
+# ---------- tile geometry (web mercator) ----------
+def _lonlat_to_px(lon, lat, z):
+    n = TILE * 2 ** z
+    x = (lon + 180) / 360 * n
+    y = (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * n
+    return x, y
+
+
+class Grid:
+    def __init__(self, box=config.RADAR_BOX, z=config.RADAR_ZOOM):
+        self.z = z
+        x0, y0 = _lonlat_to_px(box["lon_min"], box["lat_max"], z)
+        x1, y1 = _lonlat_to_px(box["lon_max"], box["lat_min"], z)
+        self.tx0, self.ty0 = int(x0 // TILE), int(y0 // TILE)
+        self.tx1, self.ty1 = int(x1 // TILE), int(y1 // TILE)
+        self.ox, self.oy = self.tx0 * TILE, self.ty0 * TILE
+        self.w = (self.tx1 - self.tx0 + 1) * TILE
+        self.h = (self.ty1 - self.ty0 + 1) * TILE
+        lat_c = (box["lat_min"] + box["lat_max"]) / 2
+        self.km_per_px = 40075.0 * math.cos(math.radians(lat_c)) / (TILE * 2 ** z)
+
+    def px(self, lat, lon):
+        x, y = _lonlat_to_px(lon, lat, self.z)
+        return int(round(y - self.oy)), int(round(x - self.ox))
+
+
+def fetch_frames(grid: Grid, session=None):
+    """-> list of (unix time, dBZ array), oldest first."""
+    s = session or requests.Session()
+    meta = s.get(API, headers=UA, timeout=30).json()
+    host = meta["host"]
+    frames = []
+    for fr in meta["radar"]["past"]:
+        mosaic = np.zeros((grid.h, grid.w, 4), dtype=np.uint8)
+        for ty in range(grid.ty0, grid.ty1 + 1):
+            for tx in range(grid.tx0, grid.tx1 + 1):
+                url = f"{host}{fr['path']}/{TILE}/{grid.z}/{tx}/{ty}/{COLOR_SCHEME}/0_0.png"
+                for attempt in range(3):
+                    try:
+                        r = s.get(url, headers=UA, timeout=30)
+                        r.raise_for_status()
+                        break
+                    except requests.RequestException:
+                        if attempt == 2:
+                            raise
+                        time.sleep(2)
+                im = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGBA"))
+                y, x = (ty - grid.ty0) * TILE, (tx - grid.tx0) * TILE
+                mosaic[y:y + TILE, x:x + TILE] = im
+        frames.append((fr["time"], rgba_to_dbz(mosaic)))
+    return frames
+
+
+# ---------- nowcast ----------
+def nowcast(rates: list, steps=config.NOWCAST_STEPS):
+    """rates: list of 2D mm/h arrays (10-min apart, oldest first).
+    -> (motion field 2xHxW px/step, forecast array steps x H x W)."""
+    from pysteps import motion
+    from pysteps.extrapolation import semilagrangian
+    from pysteps.utils import transformation
+
+    stack = np.stack(rates[-4:]).astype(np.float64)
+    if np.count_nonzero(stack[-1] > 0.2) < 20:   # nothing to move
+        return np.zeros((2,) + stack.shape[1:]), np.zeros((steps,) + stack.shape[1:])
+    db, _ = transformation.dB_transform(stack, threshold=0.1, zerovalue=-15.0)
+    db[~np.isfinite(db)] = -15.0
+    uv = motion.get_method("LK")(db)
+    fc = semilagrangian.extrapolate(stack[-1], uv, steps)
+    fc = np.nan_to_num(fc, nan=0.0)
+    fc[fc < 0] = 0
+    return uv, fc
+
+
+def _disk(field, r, c, rad_px):
+    h, w = field.shape
+    r0, r1 = max(0, r - rad_px), min(h, r + rad_px + 1)
+    c0, c1 = max(0, c - rad_px), min(w, c + rad_px + 1)
+    yy, xx = np.ogrid[r0:r1, c0:c1]
+    m = (yy - r) ** 2 + (xx - c) ** 2 <= rad_px ** 2
+    return field[r0:r1, c0:c1][m]
+
+
+def point_series(grid: Grid, field_list, lat, lon, rad_km=config.NOWCAST_RADIUS_KM):
+    """For each field: (rate at the point, max within the radius)."""
+    r, c = grid.px(lat, lon)
+    rad = max(1, int(round(rad_km / grid.km_per_px)))
+    out = []
+    for f in field_list:
+        if not (0 <= r < f.shape[0] and 0 <= c < f.shape[1]):
+            out.append((None, None))
+            continue
+        d = _disk(f, r, c, rad)
+        out.append((round(float(f[r, c]), 2), round(float(d.max()), 2)))
+    return out
+
+
+def nearest_rain_km(grid: Grid, field, lat, lon, thr=0.5):
+    r, c = grid.px(lat, lon)
+    ys, xs = np.nonzero(field >= thr)
+    if len(ys) == 0:
+        return None
+    d = np.hypot(ys - r, xs - c).min() * grid.km_per_px
+    return round(float(d), 1)
+
+
+def run(session=None):
+    """Full radar step. -> dict ready for JSON."""
+    grid = Grid()
+    frames = fetch_frames(grid, session)
+    times = [t for t, _ in frames]
+    rates = [dbz_to_rate(d) for _, d in frames]
+    uv, fc = nowcast(rates)
+    step_s = 600
+    # motion: px per 10 min -> km/h, direction it comes FROM (meteorological)
+    active = rates[-1] > 0.2
+    if active.sum() > 20:
+        u = float(np.median(uv[0][active]))
+        v = float(np.median(uv[1][active]))
+    else:
+        u = v = 0.0
+    speed = math.hypot(u, v) * grid.km_per_px * 6
+    # image y grows southwards: moving east = +u, moving north = -v
+    to_deg = (math.degrees(math.atan2(u, -v)) + 360) % 360
+    from_deg = (to_deg + 180) % 360
+
+    locs = {}
+    for key, (name, lat, lon, region, _) in config.LOCATIONS.items():
+        past = point_series(grid, rates, lat, lon)
+        fut = point_series(grid, list(fc), lat, lon)
+        locs[key] = {
+            "past": [{"t": t, "rate": p[0], "near": p[1]} for t, p in zip(times, past)],
+            "future": [{"t": times[-1] + (i + 1) * step_s, "rate": p[0], "near": p[1]}
+                       for i, p in enumerate(fut)],
+            "nearest_km": nearest_rain_km(grid, rates[-1], lat, lon),
+        }
+    wet = rates[-1] > 0.2
+    return {
+        "time": times[-1],
+        "frames": len(frames),
+        "motion": {"speed_kmh": round(speed), "from_deg": round(from_deg)},
+        "area_wet_km2": round(float(wet.sum() * grid.km_per_px ** 2)),
+        "max_rate": round(float(rates[-1].max()), 1),
+        "locations": locs,
+        "_rates": rates, "_fc": fc, "_grid": grid,   # in-memory only (not saved)
+    }
