@@ -1,1 +1,1 @@
-[{"t": 1796162203, "in": 13121, "out": 3833, "usd": 0.1291, "sec": 44.6, "model": "claude-opus-5-5"}, {"t": 1796164217, "kind": "forecast", "in": 15897, "out": 4198, "usd": 0.1475, "sec": 46.9, "model": "claude-opus-5-5"}]
+[{"t": 1796162203, "in": 13121, "out": 3833, "usd": 0.1291, "sec": 44.6, "model": "claude-opus-5-5"}, {"t": 1796164217, "kind": "forecast", "in": 15897, "out": 4198, "usd": 0.1475, "sec": 46.9, "model": "claude-opus-5-5"}, {"t": 1796165912, "kind": "forecast", "in": 15897, "out": 3983, "usd": 0.1432, "sec": 44.2, "model": "claude-opus-5-5"}]
