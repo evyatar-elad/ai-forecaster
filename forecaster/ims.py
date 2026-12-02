@@ -13,6 +13,8 @@ from . import config
 
 BASE = "https://api.ims.gov.il/v1/envista"
 MAX_KM = 15
+NAMES_HE = {"TEL AVIV COAST": "תל אביב חוף", "BET DAGAN": "בית דגן", "JERUSALEM GIVAT RAM": "ירושלים גבעת רם",
+            "JERUSALEM CENTRE": "ירושלים מרכז", "HAKIRYA": "הקריה", "TEL AVIV": "תל אביב"}
 
 
 def _token():
@@ -90,7 +92,8 @@ def nearest(sts):
             if d <= MAX_KM and (best is None or d < best[1]):
                 best = (s, d)
         if best:
-            out[k] = {"id": best[0]["id"], "name": best[0]["name"], "km": round(best[1], 1)}
+            nm = best[0]["name"] or ""
+            out[k] = {"id": best[0]["id"], "name": NAMES_HE.get(nm.upper(), nm.title()), "km": round(best[1], 1)}
     return out
 
 
