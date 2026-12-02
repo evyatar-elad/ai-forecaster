@@ -51,6 +51,51 @@ def chance_word(p):
     return "סיכוי קלוש"
 
 
+def rel_for(fc, day):
+    """reliability for 'today' / 'tomorrow' (old forecasts had one value for both)."""
+    rel = (fc or {}).get("reliability")
+    if not rel:
+        return None
+    if "level" in rel:
+        return rel if day == "today" else None
+    return rel.get(day)
+
+
+def laundry(outlook, now):
+    """When to hang laundry outside today: daylight hours with no rain, little cloud,
+    not too humid. -> short line"""
+    good = []
+    rows = rest_of_day(outlook, now, 0)
+    if now.hour >= 15:      # late: talk about tomorrow
+        rows, lab = rest_of_day(outlook, now, 1), "מחר "
+    else:
+        lab = ""
+    for h in rows:
+        t = datetime.fromisoformat(h["t"]).replace(tzinfo=config.TZ)
+        if not 8 <= t.hour < 16 or not is_day(t):
+            continue
+        ok = h["p"] < 0.2 and (h.get("cloud") or 0) < 60 and (h.get("rh") or 60) < 80
+        good.append((t, ok, h))
+    if not good:
+        return ""
+    if any(h["p"] >= 0.4 for _, _, h in good):
+        return f"🧺 כביסה {lab}- לא לתלות בחוץ, צפוי גשם"
+    oks = [t for t, ok, _ in good if ok]
+    if len(oks) >= 3:
+        return f"🧺 כביסה {lab}- טוב לתלות, {oks[0]:%H}:00-{oks[-1].hour + 1:02d}:00"
+    return f"🧺 כביסה {lab}- תתייבש לאט (מעונן או לח)"
+
+
+def chance_action(p, rain="light"):
+    """what to do with this chance of rain (research: say what it means for you)."""
+    heavy = rain in ("moderate", "heavy", "violent")
+    if p >= 60:
+        return "עדיף אוטובוס, מטריה" if heavy else "לא לרכוב, מטריה"
+    if p >= 30:
+        return "מטריה בתיק"
+    return "כנראה לא צריך מטריה"
+
+
 def wind_word(gust):
     """plain meaning of the strongest gusts (km/h) for an e-bike rider."""
     if gust is None or gust < 20:

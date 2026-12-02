@@ -140,7 +140,7 @@ def summarize(det, ens):
         hours = []
         for i, t in enumerate(d["time"]):
             row = {"t": t, "precip": {}, "n_wet": 0, "n": 0}
-            temps, feels, wind, gust, cloud = [], [], [], [], []
+            temps, feels, wind, gust, cloud, rh = [], [], [], [], [], []
             for m, v in d["models"].items():
                 p = (v["precipitation"] or [None] * (i + 1))[i]
                 if p is not None:
@@ -149,7 +149,7 @@ def summarize(det, ens):
                     row["n_wet"] += p >= 0.2
                 for arr, name in ((temps, "temperature_2m"), (feels, "apparent_temperature"),
                                   (wind, "wind_speed_10m"), (gust, "wind_gusts_10m"),
-                                  (cloud, "cloud_cover")):
+                                  (cloud, "cloud_cover"), (rh, "relative_humidity_2m")):
                     x = (v.get(name) or [None] * (i + 1))[i]
                     if x is not None:
                         arr.append(x)
@@ -158,7 +158,7 @@ def summarize(det, ens):
                 "precip_med": med(list(row["precip"].values())),
                 "precip_max": max(row["precip"].values()) if row["precip"] else None,
                 "temp": med(temps), "feels": med(feels), "wind": med(wind),
-                "gust": med(gust), "cloud": med(cloud),
+                "gust": med(gust), "cloud": med(cloud), "rh": med(rh),
                 "ens": probs.get(t),
             })
             hours.append(row)

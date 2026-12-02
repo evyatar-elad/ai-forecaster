@@ -72,10 +72,17 @@ SCHEMA = {
                      "tip": {"type": "string", "description": "max 10 words, e.g. 'בערב קר יותר - לקחת סווטשירט'. empty if none"},
                  },
                  "required": ["layers", "neck", "gloves", "shoes", "umbrella", "tip"], "additionalProperties": False},
-        "reliability": {"type": "object", "properties": {
-            "level": {"type": "string", "enum": ["high", "medium", "low"]},
-            "text": {"type": "string", "description": "max 14 Hebrew words: what is sure and what is not, e.g. 'שיירד גשם - בטוח. השעה המדויקת - פחות'"},
-        }, "required": ["level", "text"], "additionalProperties": False},
+        "reliability": {"type": "object", "description": "how sure the forecast is, separately for today and for tomorrow",
+                        "properties": {
+            "today": {"type": "object", "properties": {
+                "level": {"type": "string", "enum": ["high", "medium", "low"]},
+                "text": {"type": "string", "description": "max 12 Hebrew words about the rest of TODAY: what is sure and what is not"},
+            }, "required": ["level", "text"], "additionalProperties": False},
+            "tomorrow": {"type": "object", "properties": {
+                "level": {"type": "string", "enum": ["high", "medium", "low"]},
+                "text": {"type": "string", "description": "max 12 Hebrew words about TOMORROW"},
+            }, "required": ["level", "text"], "additionalProperties": False},
+        }, "required": ["today", "tomorrow"], "additionalProperties": False},
         "jlm": {"type": "object", "properties": {
             "today": {"type": "string", "description": "max 14 words"},
             "tomorrow": {"type": "string", "description": "max 14 words"},

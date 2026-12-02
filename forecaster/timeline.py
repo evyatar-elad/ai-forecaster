@@ -255,3 +255,96 @@ def windows_text(win):
     no = [fmt_window(a, b) for a, b, k in win if not k]
     return ok, no
 
+
+
+def _when(t, now):
+    dd = (t.date() - now.date()).days
+    day = "" if dd == 0 else ("מחר " if dd == 1 else R.day_label(t, now).split(" · ")[0] + " ")
+    return f"{day}{t:%H:%M}"
+
+
+def summary(hours, rad, now):
+    """The headline for central TA, from the whole timeline (radar first, then the
+    forecaster), plus one line per source. -> {head, radar, fc, exp}"""
+    out = {"head": "", "radar": "", "fc": "", "exp": 0}
+    if not hours:
+        out["head"] = now_sentence(rad, now)
+        return out
+    hz = radar_until(rad, now) if rad else None
+    stale = rad and rad.get("frame_age", 0) > 40
+    radar_rows = [h for h in hours if h["src"] == "radar"]
+    fc_rows = [h for h in hours if h["src"] != "radar"]
+    wet_now = hours[0]["show"] != "none"
+    strong = rad and rad.get("max15", 0) >= 8 and (rad.get("nearest_km") or 99) < 15
+
+    # --- radar line ---
+    if stale or not rad:
+        out["radar"] = "📡 המכ\"ם לא התעדכן כבר יותר מחצי שעה"
+    else:
+        wet_r = [h for h in radar_rows if h["show"] != "none"]
+        if not wet_r:
+            km = rad.get("nearest_km")
+            near = (f"הגשם הקרוב במרחק {km:.0f} ק\"מ" if km is not None and km <= 60 else "אין גשם באזור")
+            out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): בלי גשם. {near}"
+        else:
+            parts = [f"{'עכשיו' if h['t'] <= now else format(h['t'], '%H:%M')}-{h['end']:%H:%M} "
+                     f"{R.rain_phrase(h['show'], h['on_off'])}" for h in wet_r[:3]]
+            out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): " + ", ".join(parts)
+        if strong:
+            out["radar"] += ". ⚠️ יש גשם חזק בסביבה - יכול להתחזק או להגיע מהר מהצפוי"
+
+    # --- headline + forecast line ---
+    if wet_now:
+        w = R.RAIN[hours[0]["show"]][0]
+        dry = next((h for h in hours if h["show"] == "none"), None)
+        if dry is None:
+            out["head"] = f"יורד עכשיו {w}, וימשיך גם בשעות הבאות"
+        else:
+            if dry["src"] == "radar":
+                if (dry["t"] - now).total_seconds() < 12 * 60:
+                    stop = "ייחלש בדקות הקרובות"
+                else:
+                    stop = f"ייפסק סביב {dry['t']:%H:%M}"
+                out["exp"] = int(dry["t"].timestamp())
+            else:
+                stop = f"צפוי להיפסק בערך ב-{_when(dry['t'], now)}"
+            nxt = next((h for h in hours if h["t"] > dry["t"] and h["show"] != "none"), None)
+            tail = (f", ואז בלי גשם עד {'~' if nxt['src'] != 'radar' else ''}{_when(nxt['t'], now)}" if nxt
+                    else ", ואז בלי גשם ב-36 השעות הקרובות")
+            out["head"] = f"יורד עכשיו {w}. {stop}{tail}"
+    else:
+        wet = next((h for h in hours if h["show"] != "none"), None)
+        if wet is None:
+            out["head"] = "בלי גשם ב-36 השעות הקרובות"
+        elif wet["src"] == "radar":
+            mins = max(5, round((wet["t"] - now).total_seconds() / 300) * 5)
+            w = R.RAIN[wet["show"]][0]
+            when = f"בעוד כ-{mins} דק' ({wet['t']:%H:%M})" if mins <= 60 else f"סביב {wet['t']:%H:%M}"
+            out["head"] = f"{w} מתחיל {when}"
+            out["exp"] = int(wet["t"].timestamp())
+        else:
+            out["head"] = f"בלי גשם עד ~{_when(wet['t'], now)}"
+    # forecast line: what the forecaster says after the radar part
+    if fc_rows:
+        wet_end = (radar_rows[-1]["show"] != "none") if radar_rows else (fc_rows[0]["show"] != "none")
+        for i, h in enumerate(fc_rows):
+            if not wet_end and h["show"] != "none":
+                ch = h["chance"] or 0
+                for x in fc_rows[i + 1:i + 6]:        # the same rain continuing (contiguous only)
+                    if x["show"] != h["show"]:
+                        break
+                    ch = max(ch, x["chance"] or 0)
+                seen = ""
+                if rad and not stale and i == 0:
+                    km = rad.get("nearest_km")
+                    seen = (f" · המכ\"ם כבר רואה גשם במרחק {km:.0f} ק\"מ" if km is not None and km <= 60
+                            else " · המכ\"ם עוד לא רואה אותו")
+                out["fc"] = (f"🤖 תחזית: {R.rain_phrase(h['show'], h['on_off'])} מ-{_when(h['t'], now)}, "
+                             f"{chance_text(ch)} - {R.chance_action(ch, h['show'])}{seen}")
+                break
+            if wet_end and h["show"] == "none":
+                out["fc"] = f"🤖 תחזית: הגשם צפוי להיגמר בערך ב-{_when(h['t'], now)}"
+                break
+        else:
+            out["fc"] = "🤖 תחזית: בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
+    return out

@@ -2,7 +2,7 @@
 timeline per location, plus rule-based advice. Works without the AI; the AI
 layer interprets this and writes the human forecast on top."""
 import statistics
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import config
 
@@ -38,7 +38,7 @@ def hourly_outlook(hours, now):
             "t": row["t"], "p": round(p, 2), "mm": round(inten, 1),
             "p_heavy": (ens or {}).get("p4"), "cls": k, "cls_he": he,
             "temp": row["temp"], "feels": row["feels"], "wind": row["wind"],
-            "gust": row["gust"], "cloud": row["cloud"], "models": row["precip"],
+            "gust": row["gust"], "cloud": row["cloud"], "rh": row.get("rh"), "models": row["precip"],
         })
     return out
 
@@ -198,7 +198,12 @@ def build(models_data, radar_data, now=None, ims_data=None):
         outlooks[k] = ol
         obs = ((ims_data or {}).get("obs") or {}).get(k)
         rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
-        res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs,
+        # same hour yesterday (the models data starts one day back)
+        yest = None
+        if models_data:
+            key = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:00")
+            yest = next((r["temp"] for r in models_data["hours"][k] if r["t"] == key), None)
+        res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs, "yesterday": yest,
                                "outlook": ol[:48], "advice": advice(ol, rn)}
     res["_radar_loc"] = radar_data["locations"] if radar_data else {}
     for reg in config.REGIONS:

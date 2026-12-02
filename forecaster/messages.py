@@ -58,8 +58,9 @@ def seg_line(sg, now):
     icon = R.RAIN[sg["show"]][1] if sg["show"] != "none" else R.RAIN["none"][1]
     a = "עכשיו" if sg["start"] <= now else f"{sg['start']:%H:%M}"
     b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
-    extra = " · 📡 מכ\"ם" if sg["radar"] and sg["show"] != "none" else (
-        f" · {T.chance_text(sg['chance'])}" if sg["show"] != "none" and sg["chance"] is not None else "")
+    extra = " · 📡" if sg["radar"] and sg["show"] != "none" else (
+        f" · {T.chance_text(sg['chance'])} - {R.chance_action(sg['chance'], sg['show'])}"
+        if sg["show"] != "none" and sg["chance"] is not None else "")
     note = f"\n      <i>{e(' · '.join(sg['notes']))}</i>" if sg["notes"] else ""
     return f"<code>{a}-{b}</code> {icon} {e(T.seg_text(sg))}{extra}{note}"
 
@@ -69,7 +70,8 @@ def timeline_text(an, fc, now):
     import re
     fc = fc or R.rule_forecast(an, now)
     hours = T.build(an, fc, now)
-    lines = [f"עכשיו ({now:%H:%M}): {T.now_sentence(an['locations']['home'].get('radar'), now)}"]
+    sm = T.summary(hours, an["locations"]["home"].get("radar"), now)
+    lines = [f"עכשיו ({now:%H:%M}): {sm['head']}", sm["radar"], sm["fc"]]
     for sg in T.segments(hours):
         lines.append(re.sub(r"<[^>]+>", "", seg_line(sg, now)).replace("&quot;", '"'))
     ok, no = T.windows_text(T.ride_windows(hours, 0, now))
@@ -86,10 +88,11 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     if fc.get("_rules"):
         out.append("<i>(בלי ניתוח AI כרגע - לפי המודלים והמכ\"ם)</i>")
     if kind != "evening":
-        out.append(f"📡 <b>עכשיו:</b> {e(T.now_sentence(loc.get('radar'), now))}")
-        nc = T.next_change(hours, now, loc.get('radar'))
-        if nc:
-            out.append(f"⏭ {e(nc)}")
+        sm = T.summary(hours, loc.get("radar"), now)
+        out.append(f"<b>{e(sm['head'])}</b>")
+        for line in (sm["radar"], sm["fc"]):
+            if line:
+                out.append(e(line))
     ai_fresh = not fc.get("_rules") and now.timestamp() - ai_t < 3 * 3600
     if kind == "morning" and ai_fresh and fc.get("today"):
         out.append(f"📋 {e(fc['today'])}")
@@ -118,10 +121,14 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     tl = R.temps_line(R.rest_of_day(loc["outlook"], now, 1 if kind == "evening" else 0), hours=24)
     if tl:
         out.append(tl)
-    rel = fc.get("reliability")
+    rel = R.rel_for(fc, "tomorrow" if kind == "evening" else "today")
     if rel and kind != "now":
         dots, word = R.REL[rel["level"]]
-        out.append(f"🎯 כמה בטוחה התחזית: {word} {dots} - {e(rel['text'])}")
+        out.append(f"🎯 כמה בטוחה התחזית ל{'מחר' if kind == 'evening' else 'היום'}: {word} {dots} - {e(rel['text'])}")
+    if kind != "now":
+        lau = R.laundry(loc["outlook"], now if kind != "evening" else now.replace(hour=16))
+        if lau:
+            out.append(e(lau))
     if show_more and kind != "evening":
         for k in ("givatayim", "or_yehuda"):
             out.append(f"📍 <b>{e(an['locations'][k]['name'])}:</b> {e(T.now_sentence(an['locations'][k].get('radar'), now))}")
