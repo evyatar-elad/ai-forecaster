@@ -18,6 +18,9 @@ MAX_KM = 15
 def _token():
     """tolerate common paste mistakes: spaces, quotes, an 'ApiToken ' prefix."""
     t = os.environ.get("IMS_TOKEN", "").strip().strip('"').strip("'").strip()
+    m = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", t)
+    if m:                                   # IMS tokens are UUIDs: ignore anything around it
+        return m.group(0)
     t = re.sub(r"^(authorization:\s*)?(apitoken|bearer)\s+", "", t, flags=re.I)
     return t.strip().strip("\"'").strip()
 
@@ -25,8 +28,9 @@ def _token():
 def token_shape():
     """for diagnosis without revealing the token."""
     t = _token()
-    return {"len": len(t), "uuid": bool(re.fullmatch(r"[0-9a-fA-F-]{36}", t)),
-            "has_space": " " in t}
+    raw = os.environ.get("IMS_TOKEN", "")
+    return {"len": len(t), "raw_len": len(raw), "uuid": bool(re.fullmatch(r"[0-9a-fA-F-]{36}", t)),
+            "non_ascii_raw": sum(1 for c in raw if ord(c) > 127), "has_space": " " in t}
 
 
 _SCHEME = ["ApiToken"]
