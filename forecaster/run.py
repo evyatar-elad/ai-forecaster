@@ -141,10 +141,11 @@ class Bot:
         try:
             res = ims.run(self.s, os.path.join(DATA, "ims_stations.json"))
         except Exception as ex:
-            res = {"ok": False, "error": f"{ex.__class__.__name__}: {ex}"[:300]}
+            res = {"ok": False, "error": f"{ex.__class__.__name__}: {ex}"[:300], "shape": ims.token_shape()}
         self.ims = res if res.get("ok") or not self.ims else self.ims
         self.state["ims"] = {"ok": res.get("ok"), "error": res.get("error"), "map": res.get("map"),
-                             "n_stations": res.get("n_stations"), "t": int(time.time())}
+                             "n_stations": res.get("n_stations"), "shape": res.get("shape"),
+                             "t": int(time.time())}
         if res.get("ok"):
             rec = {"t": res["t"]}
             for k, o in res["obs"].items():

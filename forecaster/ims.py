@@ -3,6 +3,7 @@ API: https://api.ims.gov.il/v1/envista/ , header "Authorization: ApiToken <token
 Rain channel = mm in the last 10 minutes."""
 import json
 import math
+import re
 import os
 import time
 
@@ -15,15 +16,34 @@ MAX_KM = 15
 
 
 def _token():
-    return os.environ.get("IMS_TOKEN", "").strip()
+    """tolerate common paste mistakes: spaces, quotes, an 'ApiToken ' prefix."""
+    t = os.environ.get("IMS_TOKEN", "").strip().strip('"').strip("'").strip()
+    t = re.sub(r"^(authorization:\s*)?(apitoken|bearer)\s+", "", t, flags=re.I)
+    return t.strip()
+
+
+def token_shape():
+    """for diagnosis without revealing the token."""
+    t = _token()
+    return {"len": len(t), "uuid": bool(re.fullmatch(r"[0-9a-fA-F-]{36}", t)),
+            "has_space": " " in t}
+
+
+_SCHEME = ["ApiToken"]
 
 
 def _get(path, session=None):
     s = session or requests
-    r = s.get(f"{BASE}/{path}", headers={"Authorization": f"ApiToken {_token()}"}, timeout=40)
-    if r.status_code != 200:
-        raise RuntimeError(f"IMS {path}: {r.status_code} {r.text[:150]}")
-    return r.json()
+    last = None
+    for scheme in list(_SCHEME) + [x for x in ("ApiToken", "Bearer") if x not in _SCHEME]:
+        r = s.get(f"{BASE}/{path}", headers={"Authorization": f"{scheme} {_token()}"}, timeout=40)
+        if r.status_code == 200:
+            _SCHEME[:] = [scheme]
+            return r.json()
+        last = r
+        if r.status_code != 401:
+            break
+    raise RuntimeError(f"IMS {path}: {last.status_code} {last.text[:150]}")
 
 
 def _km(a, b, c, d):
@@ -84,7 +104,7 @@ def latest(session, sid):
 def run(session, cache_path):
     """-> {"ok": bool, "map": {loc: station}, "obs": {loc: latest}, "error": str}"""
     if not _token():
-        return {"ok": False, "error": "no IMS_TOKEN"}
+        return {"ok": False, "error": "no IMS_TOKEN", "shape": token_shape()}
     sts = stations(session, cache_path)
     m = nearest(sts)
     obs, cache = {}, {}
