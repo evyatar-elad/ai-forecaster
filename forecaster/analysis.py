@@ -52,7 +52,12 @@ def radar_now(loc_radar, outlook=None, obs=None):
     now_rate = past[-1]["rate"] or 0.0
     near_now = past[-1]["near"] or 0.0
     gauge = (obs or {}).get("rain10")
-    gauge_wet = gauge is not None and gauge >= 0.1
+    age = None
+    try:
+        age = (datetime.now(config.TZ) - datetime.fromisoformat(obs["time"])).total_seconds() / 60
+    except (TypeError, KeyError, ValueError):
+        pass
+    gauge_wet = gauge is not None and gauge >= 0.1 and age is not None and age <= 25
     raining = now_rate >= 0.2 or gauge_wet
     if gauge_wet:            # mm in 10 min -> mm/h, radar may underestimate
         now_rate = max(now_rate, gauge * 6)

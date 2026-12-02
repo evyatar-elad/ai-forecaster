@@ -190,8 +190,14 @@ def gauge_text(obs, station):
         return ""
     r = obs["rain10"]
     when = (obs.get("time") or "")[11:16]
-    what = f"ירדו {r:.1f} מ\"מ ב-10 דקות" if r >= 0.1 else "לא ירד גשם ב-10 הדקות האחרונות"
-    return f"בתחנה של השירות המטאורולוגי ({station['name']}, {station['km']:.0f} ק\"מ, {when}): {what}"
+    try:
+        age = (datetime.now(datetime.fromisoformat(obs["time"]).tzinfo) - datetime.fromisoformat(obs["time"])).total_seconds() / 60
+    except (TypeError, ValueError):
+        age = 999
+    if age > 45:            # IMS "latest" can lag ~1 hour: too old to say anything about now
+        return ""
+    what = f"ירדו {r:.1f} מ\"מ ב-10 דקות" if r >= 0.1 else "לא ירד גשם"
+    return f"מדידה בתחנת {station['name']} ({station['km']:.0f} ק\"מ) ב-{when}: {what}"
 
 
 def now_temp(hours):
