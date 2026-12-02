@@ -15,19 +15,29 @@ def _hour_key(t):
 
 
 def _radar_segments(rad_steps, now, until):
-    """10-minute radar steps -> segments [start, end) with one rain key each."""
-    segs = []
+    """10-minute radar steps -> wet/dry segments. A dry gap shorter than 20 min
+    inside rain is part of the rain ("with breaks"); strength = strongest step."""
     pts = [(max(ts, now.timestamp()), r) for ts, r in rad_steps if ts < until.timestamp()]
+    runs = []
     for i, (ts, r) in enumerate(pts):
-        key = R.rate_key(r) if r >= 0.2 else "none"
         nxt = pts[i + 1][0] if i + 1 < len(pts) else until.timestamp()
-        a = datetime.fromtimestamp(ts, now.tzinfo)
-        b = datetime.fromtimestamp(nxt, now.tzinfo)
-        if segs and segs[-1]["rain"] == key:
-            segs[-1]["end"] = b
+        wet = r >= 0.2
+        if runs and runs[-1]["wet"] == wet:
+            runs[-1]["b"] = nxt
+            runs[-1]["max"] = max(runs[-1]["max"], r)
         else:
-            segs.append({"t": a, "end": b, "rain": key})
-    return segs
+            runs.append({"a": ts, "b": nxt, "wet": wet, "max": r, "gaps": False})
+    merged = []
+    for i, ru in enumerate(runs):
+        short_gap = (not ru["wet"] and 0 < i < len(runs) - 1 and ru["b"] - ru["a"] < 20 * 60)
+        if merged and (short_gap or (ru["wet"] and merged[-1]["wet"])):
+            merged[-1]["b"] = ru["b"]
+            merged[-1]["max"] = max(merged[-1]["max"], ru["max"])
+            merged[-1]["gaps"] = merged[-1]["gaps"] or short_gap
+        else:
+            merged.append(dict(ru))
+    return [{"t": datetime.fromtimestamp(m["a"], now.tzinfo), "end": datetime.fromtimestamp(m["b"], now.tzinfo),
+             "rain": R.rate_key(m["max"]) if m["wet"] else "none", "on_off": m["gaps"]} for m in merged]
 
 
 def build(an, fc, now, loc="home", region="dan", n=36):
@@ -53,7 +63,7 @@ def build(an, fc, now, loc="home", region="dan", n=36):
         for sg in _radar_segments(steps, now, first_hour):
             mo = outlook.get(sg["t"].strftime("%Y-%m-%dT%H"))
             rows.append({"t": sg["t"], "end": sg["end"], "src": "radar", "rain": sg["rain"], "show": sg["rain"],
-                         "on_off": False, "chance": None, "note": "",
+                         "on_off": sg["on_off"], "chance": None, "note": "",
                          "temp": mo and mo["temp"], "feels": mo and mo["feels"], "gust": mo and mo["gust"],
                          "cloud": mo and mo["cloud"]})
     for i in range(n):

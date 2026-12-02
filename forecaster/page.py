@@ -93,11 +93,11 @@ ul{margin:6px 0;padding-inline-start:20px}
 .gauge{margin:6px 0 0;font-size:.9rem}
 .next{margin:6px 0 0;font-weight:600}
 .hero .chips{margin-top:12px}.hero .chip{padding:5px 10px;font-size:.88rem}.hero .chip b{font-size:1.15rem}
-.hrow{display:grid;grid-template-columns:84px 28px 1fr auto 34px;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border-inline-start:5px solid var(--dry);background:var(--bg);margin-bottom:4px;cursor:pointer}
+.hrow{display:grid;grid-template-columns:84px 28px 1fr 34px;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border-inline-start:5px solid var(--dry);background:var(--bg);margin-bottom:4px;cursor:pointer}
 .hrow .t{font-variant-numeric:tabular-nums;font-weight:700;font-size:.9rem;white-space:nowrap}
 .hrow .i{font-size:1.2rem;text-align:center}
 .hrow .n{display:block;font-size:.8rem;color:var(--mute)}
-.hrow .c{font-size:.75rem;font-weight:700;color:var(--acc);white-space:nowrap}
+.hrow .c{font-weight:700;color:var(--acc);white-space:nowrap}
 .hrow .tp{text-align:left;font-variant-numeric:tabular-nums;color:var(--mute)}
 .src{font-size:.7rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-inline-start:4px}
 .expired{opacity:.55}
@@ -147,7 +147,8 @@ def hour_rows(hours, now, n=12):
                    if h["chance"] is not None else txt)
         if h.get("feels") is not None:
             tip += f" · {h['temp']:.0f}°, מרגיש {h['feels']:.0f}°"
-        note = f'<span class="n">{e(h["note"])}</span>' if h.get("note") else ""
+        sub = " · ".join(x for x in (c, e(h["note"]) if h.get("note") else "") if x)
+        note = f'<span class="n">{sub}</span>' if sub else ""
         if h["src"] == "radar":
             lab = f'{"עכשיו" if h["t"] <= now else format(h["t"], "%H:%M")}-{h["end"]:%H:%M}'
         else:
@@ -155,7 +156,7 @@ def hour_rows(hours, now, n=12):
         temp = f"{h['temp']:.0f}°" if h.get("temp") is not None else ""
         out.append(f'<div class="hrow" style="border-inline-start-color:{RAIN_COLOR[k]}"{tipattr(tip)}>'
                    f'<span class="t">{lab}</span><span class="i">{icon}</span><span>{e(txt)}{note}</span>'
-                   f'{c or "<span></span>"}<span class="tp">{temp}</span></div>')
+                   f'<span class="tp">{temp}</span></div>')
     return "".join(out)
 
 
