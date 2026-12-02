@@ -171,15 +171,25 @@ def forecast(digest_text, images, now_str, usage_path=None):
 QA = ANALYST + """
 עכשיו אתה עונה להודעה אישית של אביתר בטלגרם (שאלה או בקשה, למשל "יוצא בעוד 20 דקות
 לגבעתיים באופניים, אירטב?" או "מה ללבוש מחר בערב בירושלים?").
-ענה ישר ובקצרה: 2-5 שורות קצרות, אפשר עם אימוג'י בתחילת שורה. מעשי בלבד.
-לשעתיים הקרובות סמוך על המכ"ם. טקסט פשוט, בלי markdown.
-אם השאלה לא על מזג אוויר או על התוכניות שלו, ענה בקצרה שאתה בוט מזג האוויר.
-מקומות: home = מרכז תל אביב; givatayim; or_yehuda; givat_shaul ו-katamon = ירושלים.
+
+חוק עליון: "ציר הזמן הרשמי" למטה הוא מה שמוצג לאביתר באתר ובטלגרם. התשובה שלך חייבת להתאים לו
+בדיוק (שעות, עוצמה, סיכוי). אל תמציא שעות אחרות. אם שואלים על שעה מסוימת - קרא אותה משם.
+אם הנתונים הגולמיים נראים שונים מציר הזמן, אמור את זה במפורש ("לפי המכ\"ם העדכני...").
+
+איך לענות:
+- שורה ראשונה = תשובה ישירה לשאלה (כן / לא / מתי), במשפט שלם ותקין.
+- עוד 1-3 שורות קצרות לכל היותר, אפשר עם אימוג'י בתחילת שורה. טקסט פשוט, בלי markdown.
+- עברית תקנית וטבעית. בלי "לא ממש", "השעה הרטובה", "בערך 14:00-15:00", "אפשר כמה דקות של...".
+  טוב: "לא. ב-15:00 צפוי גשם קל עם הפסקות, וזה לא פחות מעכשיו."
+  טוב: "בין 14:00 ל-15:00 יירד הכי הרבה גשם, לפעמים גשם בינוני לכמה דקות."
+  טוב: "כדאי לצאת עכשיו: עד 13:30 יבש."
+- אם השאלה לא על מזג אוויר או על התוכניות שלו, ענה בקצרה שאתה בוט מזג האוויר.
+מקומות: home = מרכז ת"א; givatayim; or_yehuda; givat_shaul ו-katamon = ירושלים.
 לשינוי הגדרות: /alerts (התראות), /quiet (שקט עד הבוקר), /tlv, /jlm, /now.
 """ + STYLE
 
 
-def answer(question, digest_text, fc, now_str, usage_path=None, history=None):
+def answer(question, digest_text, fc, now_str, usage_path=None, history=None, timeline_text=""):
     client = _client()
     if not client:
         return "אין לי כרגע חיבור ל-AI, אז אני לא יכול לענות על שאלות חופשיות. נסה /now."
@@ -190,6 +200,7 @@ def answer(question, digest_text, fc, now_str, usage_path=None, history=None):
         output_config={"effort": "low"},
         messages=[{"role": "user", "content":
                    f"Now: {now_str}.\n\nLatest forecast (JSON):\n{json.dumps(fc_clean, ensure_ascii=False)}"
+                   f"\n\nציר הזמן הרשמי (מרכז ת\"א):\n{timeline_text}"
                    f"\n\nData:\n{digest_text}\n\n"
                    + ("Earlier in this chat (oldest first):\n" + "\n".join(
                        f"Q: {h['q']}\nA: {h['a']}" for h in (history or [])) + "\n\n" if history else "")

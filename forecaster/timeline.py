@@ -54,8 +54,8 @@ def build(an, fc, now, loc="home", region="dan", n=36):
     first_hour = base
     rl = (an.get("_radar_loc") or {}).get(loc)
     if radar and rl:
-        now_pt = rl["past"][-1]
-        steps = [(now_pt["t"], now_pt["rate"] or 0)] + [(f["t"], f["rate"] or 0) for f in rl["future"]]
+        series = [rl["past"][-1]] + list(rl["future"])
+        steps = [(f["t"], f["rate"] or 0) for f in series if f["t"] >= radar.get("now_t", 0)]
         if radar.get("raining") and steps[0][1] < 0.2:      # the rain gauge says it rains
             steps[0] = (steps[0][0], max(radar["rate"], 0.2))
         horizon = datetime.fromtimestamp(radar["horizon"] + 600, now.tzinfo)
@@ -103,6 +103,9 @@ def segments(hours, day=None, now=None):
         if out and out[-1]["key"] == key and out[-1]["end"] == h["t"]:
             s = out[-1]
             s["end"] = h["end"]
+            if h.get("temp") is not None:
+                s["tmin"] = h["temp"] if s.get("tmin") is None else min(s["tmin"], h["temp"])
+                s["tmax"] = h["temp"] if s.get("tmax") is None else max(s["tmax"], h["temp"])
             if h["chance"] is not None:
                 s["chance"] = max(s["chance"] or 0, h["chance"])
             if h["note"] and h["note"] not in s["notes"]:
@@ -110,7 +113,8 @@ def segments(hours, day=None, now=None):
         else:
             out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2],
                         "start": h["t"], "end": h["end"],
-                        "chance": h["chance"], "notes": [h["note"]] if h["note"] else []})
+                        "chance": h["chance"], "notes": [h["note"]] if h["note"] else [],
+                        "tmin": h.get("temp"), "tmax": h.get("temp")})
     return out
 
 
@@ -148,16 +152,26 @@ def now_sentence(rad, now):
     """the headline sentence from the radar (next 2 hours)."""
     if not rad:
         return "אין כרגע נתוני מכ\"ם"
+    if rad.get("frame_age", 0) > 40:
+        return "המכ\"ם לא התעדכן כבר יותר מחצי שעה - אין מידע עדכני לשעתיים הקרובות"
+    s = _now_core(rad, now)
+    strong = rad.get("max15", 0) >= 8 and (rad["raining"] or rad["start"] or rad.get("nearest_km", 99) < 15)
+    if strong:
+        s += ". ⚠️ יש גשם חזק בסביבה - הוא יכול להתחזק או להגיע מהר מהצפוי"
+    return s
+
+
+def _now_core(rad, now):
     hz = _local(rad["horizon"]) if rad.get("horizon") else None
     if rad["raining"]:
         w = R.RAIN[R.rate_key(max(rad["rate"], 0.2))][0]
         if rad["stop"]:
             if rad["stop"] - now.timestamp() < 12 * 60:
-                end = "צפוי להיפסק בדקות הקרובות"
+                end = "אמור להיחלש בדקות הקרובות"
             elif rad.get("stop_early"):
-                end = f"צפוי להיפסק בין {_local(rad['stop_early']):%H:%M} ל-{_local(rad['stop']):%H:%M}"
+                end = f"אמור להיפסק בין {_local(rad['stop_early']):%H:%M} ל-{_local(rad['stop']):%H:%M}"
             else:
-                end = f"צפוי להיפסק סביב {_local(rad['stop']):%H:%M}"
+                end = f"אמור להיפסק סביב {_local(rad['stop']):%H:%M}"
         elif rad.get("stop_model"):
             end = f"כנראה ימשיך עד סביב {rad['stop_model'][11:16]}"
         else:

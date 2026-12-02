@@ -22,7 +22,7 @@ CSS = """
 --r1:#29425f;--r2:#2f6fb5;--r3:#4b95ea;--r4:#8cc0ff;--r5:#cfe5ff;--ok:#4ade80;--okbg:#173524;--no:#fb923c;--nobg:#3a2418;--acc:#7fb5ff;--hero1:#16263a;--hero2:#18202a;--warn:#3a3018;--bad:#3d1f1d;--shadow:none}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Heebo",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
-main{max-width:720px;margin:0 auto;padding:12px 16px 40px}
+main{max-width:1280px;margin:0 auto;padding:12px 16px 40px}
 header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:6px 2px 10px}
 h1{font-size:1.35rem;margin:0;font-weight:800}
 h2{font-size:1.05rem;margin:0 0 10px;font-weight:700}
@@ -62,7 +62,7 @@ h2{font-size:1.05rem;margin:0 0 10px;font-weight:700}
 .h .hh{font-size:.8rem;color:var(--mute)} .h .hi{font-size:1.4rem;margin:2px 0} .h .ht{font-weight:700}
 .h .hp{font-size:.75rem;color:var(--acc);font-weight:700;min-height:1em}
 .days{display:flex;flex-direction:column}
-.d{display:grid;grid-template-columns:62px 28px minmax(0,1fr) 34px 26px 56px 26px;align-items:center;gap:6px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem;cursor:pointer}
+.d{display:grid;grid-template-columns:62px 28px minmax(0,1fr) 34px 38px 56px 38px;align-items:center;gap:6px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem;cursor:pointer}
 .d:last-child{border-bottom:0}
 .d .dn{font-weight:700} .d .dn small{display:block;color:var(--mute);font-weight:400}
 .d .di{font-size:1.3rem;text-align:center} .d .dt{color:var(--mute);font-size:.85rem}
@@ -89,11 +89,31 @@ img{max-width:100%;height:auto;border-radius:10px}
 .place2{padding:10px 0;border-bottom:1px solid var(--line)} .place2:last-child{border-bottom:0}
 #tip{position:fixed;z-index:9;max-width:260px;background:var(--ink);color:var(--bg);font-size:.85rem;padding:8px 10px;border-radius:10px;display:none;pointer-events:none}
 ul{margin:6px 0;padding-inline-start:20px}
+.layout .col>.card:first-child{margin-top:0}
+.more{display:grid;grid-template-columns:1fr;gap:0}
+@media (min-width:1000px){.layout{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:14px;align-items:start}
+ .layout .col>.card{margin:0 0 14px}.more{grid-template-columns:1fr 1fr;column-gap:14px}.more #radar{grid-column:1/-1}}
+@media (max-width:999px){.layout{display:flex;flex-direction:column}.layout .col{display:contents}
+ .layout .card{margin:12px 0 0}.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6}.o7{order:7}}
+.tempbig{display:flex;align-items:center;gap:12px;margin:6px 0 2px}
+.tempbig .deg{font-size:3.6rem;font-weight:800;line-height:1;letter-spacing:-1px}
+.tempbig .ic{font-size:2.8rem;line-height:1}
+.tempbig .fl{font-size:.92rem;color:var(--mute);line-height:1.4}
+.say{font-size:1.2rem;font-weight:700;line-height:1.4;margin:10px 0 2px}
+.barsw{position:relative}
+.guide{position:absolute;inset-inline:0;border-top:1px dashed var(--line);pointer-events:none}
+.guide span{position:absolute;inset-inline-end:0;top:-9px;font-size:.65rem;color:var(--mute);background:var(--hero2);padding:0 3px}
+.hrow .tp small{display:block;font-size:.7rem}
+.dhead{display:grid;grid-template-columns:62px 28px minmax(0,1fr) 34px 38px 56px 38px;gap:6px;font-size:.72rem;color:var(--mute);padding-bottom:4px;border-bottom:1px solid var(--line)}
+.d .lo small,.d .hi2 small{display:block;font-size:.65rem;color:var(--mute);font-weight:400}
+.d .hi2{font-weight:800;font-size:1.05rem}
+.mapbar input{flex:1}
+
 .now{font-size:.85rem;color:var(--mute)}
 .gauge{margin:6px 0 0;font-size:.9rem}
 .next{margin:6px 0 0;font-weight:600}
 .hero .chips{margin-top:12px}.hero .chip{padding:5px 10px;font-size:.88rem}.hero .chip b{font-size:1.15rem}
-.hrow{display:grid;grid-template-columns:84px 28px 1fr 34px;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border-inline-start:5px solid var(--dry);background:var(--bg);margin-bottom:4px;cursor:pointer}
+.hrow{display:grid;grid-template-columns:84px 28px 1fr 46px;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border-inline-start:5px solid var(--dry);background:var(--bg);margin-bottom:4px;cursor:pointer}
 .hrow .t{font-variant-numeric:tabular-nums;font-weight:700;font-size:.9rem;white-space:nowrap}
 .hrow .i{font-size:1.2rem;text-align:center}
 .hrow .n{display:block;font-size:.8rem;color:var(--mute)}
@@ -106,7 +126,8 @@ ul{margin:6px 0;padding-inline-start:20px}
 
 # ---------- pieces ----------
 def tipattr(text):
-    return f' data-tip="{e(text)}" title="{e(text)}"' if text else ""
+    """extra detail on mouse hover only; everything important is printed on the page."""
+    return f' title="{e(text)}"' if text else ""
 
 
 def now_bars(loc_radar):
@@ -119,7 +140,9 @@ def now_bars(loc_radar):
         col = RAIN_COLOR[k] if k != "none" else "var(--line)"
         tip = f"{_local(f['t']):%H:%M}: {R.RAIN[k][0]}" + (f" - {R.RAIN[k][2]}" if k != "none" else "")
         cells.append(f'<div style="height:{h}px;background:{col}"{tipattr(tip)}></div>')
-    return (f'<div class="bars">{"".join(cells)}</div>'
+    guides = "".join(f'<div class="guide" style="bottom:{8 + R.ORDER.index(k) * 18}px"><span>{R.RAIN[k][0]}</span></div>'
+                     for k in ("light", "moderate", "heavy"))
+    return (f'<div class="barsw"><div class="bars">{"".join(cells)}</div>{guides}</div>'
             f'<div class="bx"><span>עכשיו</span><span>{_local(fut[2]["t"]):%H:%M}</span>'
             f'<span>{_local(fut[5]["t"]):%H:%M}</span><span>{_local(fut[8]["t"]):%H:%M}</span>'
             f'<span>{_local(fut[-1]["t"]):%H:%M}</span></div>')
@@ -153,7 +176,8 @@ def hour_rows(hours, now, n=12):
             lab = f'{"עכשיו" if h["t"] <= now else format(h["t"], "%H:%M")}-{h["end"]:%H:%M}'
         else:
             lab = f"{h['t']:%H}:00"
-        temp = f"{h['temp']:.0f}°" if h.get("temp") is not None else ""
+        temp = (f"{h['temp']:.0f}°" + (f"<small>מרגיש {h['feels']:.0f}°</small>" if h.get("feels") is not None
+                                        and abs(h["feels"] - h["temp"]) >= 2 else "")) if h.get("temp") is not None else ""
         out.append(f'<div class="hrow" style="border-inline-start-color:{RAIN_COLOR[k]}"{tipattr(tip)}>'
                    f'<span class="t">{lab}</span><span class="i">{icon}</span><span>{e(txt)}{note}</span>'
                    f'<span class="tp">{temp}</span></div>')
@@ -169,9 +193,12 @@ def seg_rows(segs, now):
         c = (f'<span class="c">{T.chance_text(sg["chance"])}</span>'
              if k != "none" and sg["chance"] is not None else "<span></span>")
         note = f'<span class="n">{e(" · ".join(sg["notes"]))}</span>' if sg["notes"] else ""
-        out.append(f'<div class="hrow" style="grid-template-columns:96px 28px 1fr auto;border-inline-start-color:{RAIN_COLOR[k]}">'
+        tt = ""
+        if sg.get("tmin") is not None:
+            tt = f"{sg['tmin']:.0f}°" if round(sg["tmin"]) == round(sg["tmax"]) else f"{sg['tmin']:.0f}-{sg['tmax']:.0f}°"
+        out.append(f'<div class="hrow" style="grid-template-columns:96px 28px 1fr auto 52px;border-inline-start-color:{RAIN_COLOR[k]}">'
                    f'<span class="t" dir="ltr" style="text-align:right">{sg["start"]:%H:%M}-{b}</span><span class="i">{icon}</span>'
-                   f'<span>{e(T.seg_text(sg))}{note}</span>{c}</div>')
+                   f'<span>{e(T.seg_text(sg))}{note}</span>{c}<span class="tp">{tt}</span></div>')
     return "".join(out)
 
 
@@ -226,7 +253,9 @@ def days_html(outlook_days, ai_days, now):
                     f'<div class="dp">{pc}</div><div class="lo">{r["temperature_2m_min"]:.0f}°</div>'
                     f'<div class="track"><span style="right:{a:.0f}%;left:{100 - b:.0f}%"></span></div>'
                     f'<div class="hi2">{r["temperature_2m_max"]:.0f}°</div></div>')
-    return f'<div class="days">{"".join(rows)}</div>'
+    head = ('<div class="dhead"><span></span><span></span><span></span><span>גשם</span>'
+            '<span>🌙 לילה</span><span></span><span>☀️ יום</span></div>')
+    return f'<div class="days">{head}{"".join(rows)}</div>'
 
 
 def models_html(outlook, hours=36):
@@ -256,7 +285,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     loc = an["locations"]["home"]
     rad = loc.get("radar")
     hours = T.build(an, fc, now)
+    gauge = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))   # shown in "how it works"
     P = ['<div id="stale">⚠️ הדף לא התעדכן כבר כמה שעות - ייתכן שיש תקלה בבוט.</div>']
+    A, B, C, D = [], [], [], []      # desktop columns: now | hours | days ; D = expanders
     P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     if status:
@@ -278,30 +309,37 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
             pill = f'<span class="pill ok">🚲 עכשיו אפשר לרכוב{until}</span>'
         # when the predicted stop/start time passes before the page refreshes, mark it
         exp = rad["stop"] or rad["start"] or 0
-        gauge = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))
         nc = T.next_change(hours, now)
-        P.append(f'<section class="card hero"><div class="place">📍 מרכז ת"א · {R.day_label(now, now)} · '
+        h0 = hours[0] if hours else {}
+        feels = ""
+        if h0.get("feels") is not None:
+            feels = f"מרגיש {h0['feels']:.0f}°"
+            if h0.get("gust") and h0["gust"] >= 30:
+                feels += f"<br>💨 רוח עד {h0['gust']:.0f} קמ\"ש"
+        temps = R.temps_line(loc["outlook"])
+        deg = f"{h0['temp']:.0f}°" if h0.get("temp") is not None else ""
+        A.append(f'<section class="card hero o1"><div class="place">📍 מרכז ת"א · {R.day_label(now, now)} · '
                  f'<span id="clock">{now:%H:%M}</span></div>'
-                 f'<div class="big"><span class="ic">{icon}</span><span class="tx" data-exp="{exp}">{e(T.now_sentence(rad, now))}</span></div>'
-                 + (f'<p class="gauge">🌧 {e(gauge)}</p>' if gauge else "")
+                 f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'
+                 f'<span class="fl">{feels}<br>{e(temps.replace("🌡 ", "היום: "))}</span></div>'
+                 f'<p class="say" data-exp="{exp}">{e(T.now_sentence(rad, now))}</p>'
                  + (f'<p class="next">⏭ {e(nc)}</p>' if nc else "")
                  + f'{pill}{now_bars(radar_data["locations"]["home"])}'
                  + f'<div class="chips">{wear_chips(fc.get("wear") or {})}</div>'
-                 + f'<p class="sub">🌡 {e(T.now_temp(hours))}</p>'
                  + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if (fc.get("wear") or {}).get("tip") else "")
                  + '</section>')
 
     # ---- next hours, one row per hour ----
-    P.append('<section class="card"><h2>🕐 השעות הקרובות</h2>'
+    B.append('<section class="card o2"><h2>🕐 השעות הקרובות</h2>'
              + (f'<p class="lead">{e(fc["today"])}</p>' if fc.get("today") else "")
              + hour_rows(hours, now, 12)
-             + '<p class="mute" style="margin:6px 0 0">📡 = לפי המכ"ם (השעתיים הקרובות). האחוז = הסיכוי שיירד גשם באותה שעה. לחיצה = פירוט.</p>'
+             + '<p class="mute" style="margin:6px 0 0">📡 = לפי המכ"ם (השעתיים הקרובות). האחוז = הסיכוי שיירד גשם באותה שעה.</p>'
              + legend() + '</section>')
 
     # ---- tomorrow ----
     tmr = T.segments(hours, day=1, now=now)
     if tmr:
-        P.append(f'<section class="card"><h2>📆 {R.day_label(now + timedelta(days=1), now)}</h2>'
+        C.append(f'<section class="card o4"><h2>📆 {R.day_label(now + timedelta(days=1), now)}</h2>'
                  + (f'<p class="lead">{e(fc["tomorrow"])}</p>' if fc.get("tomorrow") else "")
                  + seg_rows(tmr, now) + '</section>')
 
@@ -313,7 +351,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
             dt = now + timedelta(days=day)
             parts.append(f'<div class="dayh">{R.day_label(dt, now)}</div>{ride_bar(win, "עכשיו" if day == 0 else None)}')
     if parts:
-        P.append('<section class="card"><h2>🚲 מתי לרכוב</h2>' + "".join(parts)
+        B.append('<section class="card o3"><h2>🚲 מתי לרכוב</h2>' + "".join(parts)
                  + '<div class="legend"><span><i style="background:var(--ok)"></i>יבש - אפשר לרכוב</span>'
                    '<span><i style="background:var(--no)"></i>גשם או סיכוי גבוה לגשם - עדיף אוטובוס</span></div>'
                  + (f'<p class="sub">💡 {e(fc["bike_tip"])}</p>' if fc.get("bike_tip") else "") + '</section>')
@@ -323,18 +361,18 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     roll = an["regions"]["dan"]["outlook"]
     if rel:
         dots, word = R.REL[rel["level"]]
-        P.append(f'<section class="card"><h2>🎯 כמה זה בטוח</h2><div class="rel"><span class="dots">{dots}</span>'
+        C.append(f'<section class="card o5"><h2>🎯 כמה זה בטוח</h2><div class="rel"><span class="dots">{dots}</span>'
                  f'<span><b>אמינות {word}</b> - {e(rel["text"])}</span></div>'
                  f'<details style="margin-top:10px"><summary class="mute">מה אומרות תוכנות החיזוי השונות</summary>{models_html(roll)}</details></section>')
 
     # ---- 10 days ----
     dh = days_html(outlook_days, fc.get("days"), now)
     if dh:
-        P.append(f'<section class="card"><h2>📅 תשקיף ל-10 ימים</h2>{dh}'
+        A.append(f'<section class="card o6"><h2>📅 תשקיף ל-10 ימים</h2>{dh}'
                  '<p class="mute" style="margin:6px 0 0">האחוז = הסיכוי ליום גשום. ככל שהיום רחוק יותר, התחזית פחות בטוחה.</p></section>')
 
     if bot_user:
-        P.append(f'<a class="card" style="display:block;text-decoration:none;color:inherit" href="https://t.me/{e(bot_user)}">'
+        C.append(f'<a class="card o7" style="display:block;text-decoration:none;color:inherit" href="https://t.me/{e(bot_user)}">'
                  '💬 <b>יש שאלה?</b> לשאול את החזאי בטלגרם ←</a>')
 
     # ---- expanders ----
@@ -342,7 +380,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     jh = T.build(an, fc, now, loc="givat_shaul", region="jlm", n=24)
     jp = [f'<div class="place2"><b>{e(an["locations"][k]["name"])}</b><br>{e(T.now_sentence(an["locations"][k]["radar"], now))}</div>'
           for k in ("givat_shaul", "katamon")]
-    P.append('<details class="card"><summary>⛰ ירושלים</summary>' + "".join(jp)
+    D.append('<details class="card"><summary>⛰ ירושלים</summary>' + "".join(jp)
              + (f'<p class="lead" style="margin-top:10px">{e(jl["today"])}</p>' if jl.get("today") else "")
              + seg_rows(T.segments(jh[:16]), now)
              + (f'<p class="lead" style="margin-top:10px"><b>מחר:</b> {e(jl["tomorrow"])}</p>' if jl.get("tomorrow") else "")
@@ -352,13 +390,16 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
           for k in ("givatayim", "or_yehuda")]
     if fc.get("others"):
         op.append(f'<p class="sub">{e(fc["others"])}</p>')
-    P.append(f'<details class="card"><summary>📍 גבעתיים ואור יהודה</summary>{"".join(op)}</details>')
+    D.append(f'<details class="card"><summary>📍 גבעתיים ואור יהודה</summary>{"".join(op)}</details>')
 
-    P.append("""<details class="card" id="radar"><summary>🛰 מפת גשם חיה (מכ"ם)</summary>
-<div class="mapbar"><button id="play" type="button">⏸ עצור</button><span id="ftime" class="mute"></span></div>
+    D.append("""<details class="card" id="radar"><summary>🛰 מפת גשם: שעתיים אחורה, שעתיים קדימה</summary>
+<div class="mapbar"><button id="prev" type="button" aria-label="אחורה">◀</button>
+<button id="play" type="button">▶ נגן</button><button id="next" type="button" aria-label="קדימה">▶</button>
+<button id="nowb" type="button">עכשיו</button><input id="slider" type="range" min="0" max="0" value="0" aria-label="זמן"></div>
+<div id="ftime" style="font-weight:700;margin:2px 0 6px"></div>
 <div id="map"></div>
-<p class="mute">הגשם בשעתיים האחרונות, בלופ. כחול בהיר = חלש, כהה = חזק. הנקודות = המקומות שלך.</p></details>""")
-    P.append('<details class="card"><summary>🗺 המפות שהחזאי מסתכל עליהן</summary>'
+<p class="mute">עבר = תמונות מכ"ם אמיתיות. תחזית = הגשם מוזז לפי התנועה שלו (מתעדכן כל 10 דק'). כחול בהיר = חלש, כהה = חזק. הנקודות = המקומות שלך.</p></details>""")
+    D.append('<details class="card"><summary>🗺 המפות שהחזאי מסתכל עליהן</summary>'
              '<h2 style="margin-top:4px">הגשם עכשיו, ובעוד חצי שעה, שעה ושעתיים</h2><img src="radar.png" alt="מכ&quot;ם ותחזית לשעתיים" loading="lazy">'
              '<h2 style="margin-top:14px">מפת מזג האוויר הגדולה (36 שעות)</h2><img src="synoptic.png" alt="מפה סינופטית" loading="lazy">'
              '<p class="mute">קווים שחורים = לחץ אוויר, קווים כחולים = אוויר קר בגובה, צבע = טמפרטורה בגובה 1.5 ק"מ. '
@@ -368,10 +409,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     model_name = (fc_meta or {}).get("model") or config.AI_MODEL
     when = f"{_local(fc_meta['t']):%H:%M}" if fc_meta else "-"
     st_names = ", ".join(sorted({v["name"] for v in ((ims or {}).get("map") or {}).values()}))
-    P.append(f"""<details class="card"><summary>ℹ️ איך זה עובד</summary>
+    D.append(f"""<details class="card"><summary>ℹ️ איך זה עובד</summary>
 <ul>
 <li><b>השעתיים הקרובות - מכ"ם:</b> כל 5 דקות הבוט מוריד את תמונות המכ"ם של השעתיים האחרונות, מחשב לאן הגשם זז ובאיזו מהירות, וממשיך את התנועה קדימה. "ייפסק" נקבע רק כשגם ברדיוס של 3 ק"מ אין גשם חצי שעה.</li>
-<li><b>מה קורה בפועל:</b> מדי גשם של השירות המטאורולוגי{(" (" + e(st_names) + ")") if st_names else ""}, כל 10 דקות.</li>
+<li><b>מה קורה בפועל:</b> מדי גשם של השירות המטאורולוגי{(" (" + e(st_names) + ")") if st_names else ""}. הנתונים שלהם מגיעים באיחור של עד שעה, לכן הם משמשים בעיקר ללמידה: כל יום הבוט בודק כמה כל תוכנת חיזוי צדקה מול מה שבאמת ירד, והחזאי מקבל את הציונים.{(" אחרונה: " + e(gauge)) if gauge else ""}</li>
 <li><b>הימים הקרובים - 7 תוכנות חיזוי:</b> ECMWF, ECMWF-AI, ICON, GFS, UKMO, ARPEGE, JMA, ועוד מאות הרצות שלהן עם שינויים קטנים. מהן מחושב הסיכוי לגשם.</li>
 <li><b>החזאי:</b> Claude Opus 5.5 של Anthropic. 4 פעמים ביום (ועוד כשהתחזית משתנה) הוא מקבל את המספרים הגולמיים, את המפות, את המכ"ם ואת המדידות, ומחליט כמו חזאי מה צפוי בכל שעה. הוא לא מקבל תחזיות של אף אתר. הניתוח האחרון: {when} ({e(model_name)}).</li>
 <li><b>מקור אחד:</b> השעתיים הקרובות תמיד לפי המכ"ם, וכל השאר לפי החזאי. הדף, הטלגרם ושעות הרכיבה נבנים מאותה רשימה.</li>
@@ -381,51 +422,66 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
 
     pts = [[v[1], v[2]] for v in config.LOCATIONS.values()]
     js = f"""
-<div id="tip"></div>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 (function(){{
  var age=document.getElementById('age'), gen=+age.getAttribute('data-gen');
+ function hm(t){{ return new Date(t*1000).toLocaleTimeString('he-IL',{{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'}}); }}
  function tickAge(){{ var m=Math.round((Date.now()/1000-gen)/60);
-   age.textContent = m<1 ? 'עודכן עכשיו' : 'עודכן לפני '+m+' דק\\'';
+   age.textContent = m<1 ? 'עודכן עכשיו' : 'עודכן לפני '+m+' דק׳';
    if(m>180) document.getElementById('stale').style.display='block';
-   var c=document.getElementById('clock'); if(c) c.textContent=new Date().toLocaleTimeString('he-IL',{{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'}});
+   var c=document.getElementById('clock'); if(c) c.textContent=hm(Date.now()/1000);
    document.querySelectorAll('[data-exp]').forEach(function(el){{ var x=+el.getAttribute('data-exp');
      if(x && Date.now()/1000>x+300 && !el.dataset.done){{ el.dataset.done=1; el.classList.add('expired');
-       (el.closest('.big')||el).insertAdjacentHTML('afterend','<p class="mute">⏳ השעה הזו כבר עברה - הדף מתעדכן בדקות הקרובות</p>'); }} }});
+       el.insertAdjacentHTML('afterend','<p class="mute">⏳ השעה הזו כבר עברה - הדף מתעדכן בדקות הקרובות</p>'); }} }});
  }}
  tickAge(); setInterval(tickAge, 30000);
- function reload(){{ if(!document.querySelector('details[open]')) location.reload(); }}
+ function reload(){{ if(!document.querySelector('details[open]:not(#radar)') && !playing) location.reload(); }}
  setInterval(reload, 5*60*1000);
  document.addEventListener('visibilitychange',function(){{ if(!document.hidden && Date.now()/1000-gen>4*60) reload(); }});
- var tip=document.getElementById('tip');
- function show(el,x,y){{ tip.textContent=el.getAttribute('data-tip'); tip.style.display='block';
-   var w=tip.offsetWidth; tip.style.left=Math.max(8,Math.min(window.innerWidth-w-8,x-w/2))+'px'; tip.style.top=Math.max(8,y-tip.offsetHeight-12)+'px'; }}
- document.addEventListener('click',function(ev){{ var el=ev.target.closest('[data-tip]'); if(el){{ show(el,ev.clientX,ev.clientY); }} else tip.style.display='none'; }});
- document.querySelectorAll('[data-tip]').forEach(function(el){{ el.removeAttribute('title'); }});
- window.addEventListener('scroll',function(){{tip.style.display='none'}},{{passive:true}});
- var built=false, det=document.getElementById('radar');
- det.addEventListener('toggle',function(){{ if(!det.open||built) return; built=true;
+ var built=false, det=document.getElementById('radar'), playing=false;
+ if(window.innerWidth>=1000) det.open=true;
+ function build(){{ if(!det.open||built) return; built=true;
   var map=L.map('map').setView([31.95,34.95],8);
   L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',{{maxZoom:12,attribution:'© OpenStreetMap'}}).addTo(map);
   {pts}.forEach(function(p){{L.circleMarker(p,{{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}}).addTo(map)}});
-  fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){{return r.json()}}).then(function(d){{
-    var fr=d.radar.past, i=fr.length-1, playing=true;
-    var layers=fr.map(function(f){{return L.tileLayer(d.host+f.path+'/256/{{z}}/{{x}}/{{y}}/2/1_0.png',{{opacity:0,maxNativeZoom:7,maxZoom:12,attribution:'RainViewer'}}).addTo(map)}});
-    function draw(){{ layers.forEach(function(l,j){{l.setOpacity(j==i?0.8:0)}});
-      var hm=new Date(fr[i].time*1000).toLocaleTimeString('he-IL',{{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'}});
-      document.getElementById('ftime').textContent=(i==fr.length-1?'עכשיו · ':'')+hm; }}
-    draw(); setInterval(function(){{ if(playing){{ i=(i+1)%layers.length; draw(); }} }},800);
-    document.getElementById('play').onclick=function(){{ playing=!playing; this.textContent=playing?'⏸ עצור':'▶ נגן'; if(!playing){{i=fr.length-1;draw();}} }};
+  Promise.all([fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){{return r.json()}}),
+               fetch('nowcast/index.json?'+gen).then(function(r){{return r.json()}}).catch(function(){{return null}})])
+  .then(function(res){{
+    var d=res[0], nc=res[1], frames=[];
+    d.radar.past.forEach(function(f){{ frames.push({{t:f.time, fc:false,
+      layer:L.tileLayer(d.host+f.path+'/256/{{z}}/{{x}}/{{y}}/2/1_0.png',{{opacity:0,maxNativeZoom:7,maxZoom:12,attribution:'RainViewer'}}).addTo(map)}}); }});
+    var last=frames.length?frames[frames.length-1].t:0, nowIdx=frames.length-1;
+    if(nc) nc.frames.forEach(function(f){{ if(f.t>last) frames.push({{t:f.t, fc:true,
+      layer:L.imageOverlay(f.src+'?'+gen, nc.bounds, {{opacity:0}}).addTo(map)}}); }});
+    var sl=document.getElementById('slider'), i=nowIdx; sl.max=frames.length-1;
+    function draw(){{ frames.forEach(function(f,j){{ f.layer.setOpacity(j==i?0.8:0); }});
+      var f=frames[i], dm=Math.round((f.t-Date.now()/1000)/60), lab;
+      if(i==nowIdx) lab='עכשיו (תמונת המכ"ם האחרונה, '+hm(f.t)+')';
+      else if(f.fc) lab='תחזית: '+hm(f.t)+' (בעוד '+Math.max(0,dm)+' דק׳)';
+      else lab='לפני '+(-dm)+' דק׳ ('+hm(f.t)+')';
+      document.getElementById('ftime').textContent=lab; sl.value=i; }}
+    function step(k){{ i=(i+k+frames.length)%frames.length; draw(); }}
+    document.getElementById('prev').onclick=function(){{ step(-1); }};
+    document.getElementById('next').onclick=function(){{ step(1); }};
+    document.getElementById('nowb').onclick=function(){{ playing=false; pb.textContent='▶ נגן'; i=nowIdx; draw(); }};
+    sl.oninput=function(){{ i=+sl.value; draw(); }};
+    var pb=document.getElementById('play'), timer=null;
+    pb.onclick=function(){{ playing=!playing; pb.textContent=playing?'⏸ עצור':'▶ נגן';
+      if(playing){{ timer=setInterval(function(){{ step(1); }},700); }} else clearInterval(timer); }};
+    draw();
   }});
- }});
+ }}
+ det.addEventListener('toggle',build); build();
 }})();
 </script>"""
     doc = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
            '<meta name="viewport" content="width=device-width,initial-scale=1">'
            '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
            '<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap" rel="stylesheet">'
-           f'<title>חזאי AI של אביתר</title><style>{CSS}</style></head><body><main>{"".join(P)}</main>{js}</body></html>')
+           f'<title>חזאי AI של אביתר</title><style>{CSS}</style></head><body><main>{"".join(P)}'
+           f'<div class="layout"><div class="col">{"".join(A)}</div><div class="col">{"".join(B)}</div>'
+           f'<div class="col">{"".join(C)}</div></div><div class="more">{"".join(D)}</div></main>{js}</body></html>')
     with open(path, "w", encoding="utf-8") as f:
         f.write(doc)

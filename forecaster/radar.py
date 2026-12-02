@@ -199,6 +199,8 @@ def run(session=None):
             "future": [{"t": times[-1] + (i + 1) * step_s, "rate": p[0], "near": p[1]}
                        for i, p in enumerate(fut)],
             "nearest_km": nearest_rain_km(grid, rates[-1], lat, lon),
+            # strongest rain within 15 km now: convective cells can grow, so be humble
+            "max15": point_series(grid, [rates[-1]], lat, lon, rad_km=15)[0][1],
         }
     wet = rates[-1] > 0.2
     return {

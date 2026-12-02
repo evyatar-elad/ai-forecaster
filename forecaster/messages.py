@@ -62,6 +62,19 @@ def seg_line(sg, now):
     return f"<code>{a}-{b}</code> {icon} {e(T.seg_text(sg))}{extra}{note}"
 
 
+def timeline_text(an, fc, now):
+    """plain-text official timeline (what the page shows), for the Q&A model."""
+    import re
+    fc = fc or R.rule_forecast(an, now)
+    hours = T.build(an, fc, now)
+    lines = [f"עכשיו ({now:%H:%M}): {T.now_sentence(an['locations']['home'].get('radar'), now)}"]
+    for sg in T.segments(hours):
+        lines.append(re.sub(r"<[^>]+>", "", seg_line(sg, now)).replace("&quot;", '"'))
+    ok, no = T.windows_text(T.ride_windows(hours, 0, now))
+    lines.append(f"רכיבה היום: {', '.join(ok) or 'אין'}; אוטובוס: {', '.join(no) or '-'}")
+    return "\n".join(lines)
+
+
 def brief(an, fc, now, kind="morning", ims=None, show_jlm=False):
     """kind: morning | evening | now. Everything comes from timeline.build."""
     fc = fc or R.rule_forecast(an, now)
@@ -167,12 +180,12 @@ def check_alerts(radar_data, an, state, now):
         wet_now, starts = False, []
         for k in keys:
             loc = radar_data["locations"][k]
-            r0 = loc["past"][-1]["rate"] or 0
-            r1 = (loc["past"][-2]["rate"] or 0) if len(loc["past"]) > 1 else 0
-            if r0 >= 0.3 or (r0 >= 0.2 and r1 >= 0.2):
+            rad = an["locations"][k].get("radar") or {}
+            if rad.get("raining"):
                 wet_now = True
-            else:
-                t, peak = _starts(loc["future"], config.ALERT_LOOKAHEAD_MIN)
+            else:   # nowcast steps after the real clock (the last image is 5-20 min old)
+                fut = [f for f in loc["future"] if f["t"] > rad.get("now_t", 0)]
+                t, peak = _starts(fut, config.ALERT_LOOKAHEAD_MIN)
                 if t:
                     starts.append((t, peak, k))
         if wet_now:

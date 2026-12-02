@@ -19,7 +19,7 @@ from datetime import datetime
 
 import requests
 
-from . import ai, analysis, config, ims, maps, messages, models, page, radar, render, telegram
+from . import ai, analysis, config, ims, maps, messages, models, page, radar, render, telegram, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -106,24 +106,33 @@ class Bot:
         self.syn_text = self.state.get("syn_text")
         self.outlook = load(os.path.join(DATA, "outlook.json"), None)
         self.ims = None
+        self.verify = load(os.path.join(DATA, "verification.json"), None)
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
 
     # ---- steps ----
     def step_models(self, now):
         last = self.state.get("models_t", 0)
+        if not self.models:                         # restart: reuse the saved data if still fresh
+            self.models = load(os.path.join(DATA, "models.json"), None)
         if self.models and time.time() - last < 55 * 60:
+            return False
+        if time.time() < self.state.get("models_backoff", 0):
             return False
         try:
             self.models = models.run(self.s)
             self.state["models_t"] = int(time.time())
+            self.state.pop("models_error", None)
             save(os.path.join(DATA, "models.json"), self.models)
             self.status = ""
         except Exception as e:
-            print("models failed:", e)
-            if not self.models:
-                self.models = load(os.path.join(DATA, "models.json"), None)
-            self.status = "נתוני המודלים לא התעדכנו בריצה האחרונה (שגיאה זמנית); מוצג המידע האחרון."
+            msg = f"{e.__class__.__name__}: {e}"[:300]
+            print("models failed:", msg)
+            self.state["models_error"] = {"t": int(time.time()), "err": msg}
+            # rate limited: wait 30 minutes instead of hammering the API every tick
+            self.state["models_backoff"] = int(time.time()) + (30 * 60 if "429" in msg else 10 * 60)
+            if time.time() - last > 3 * 3600:
+                self.status = "נתוני תוכנות החיזוי לא התעדכנו כבר כמה שעות; מוצג המידע האחרון. המכ\"ם מתעדכן כרגיל."
             return False
         return True
 
@@ -152,6 +161,13 @@ class Bot:
                 if o:
                     rec[k] = [o.get("time"), o.get("rain10"), o.get("temp"), o.get("wind")]
             append_log("ims", rec, now)
+
+    def step_verify(self):
+        if self.verify and time.time() - self.state.get("verify_t", 0) < 6 * 3600:
+            return
+        self.verify = verify.run(DATA)
+        self.state["verify_t"] = int(time.time())
+        save(os.path.join(DATA, "verification.json"), self.verify)
 
     def step_radar(self):
         try:
@@ -199,15 +215,17 @@ class Bot:
     def step_ai(self, now, reason):
         print("AI:", reason)
         syn_path = os.path.join(SITE, "synoptic.png")
-        try:
-            self.syn_text = maps.synoptic_png(syn_path, self.s, now)
-            self.state["syn_text"] = self.syn_text
-        except Exception as e:
-            print("synoptic failed:", e)
+        if not os.path.exists(syn_path) or time.time() - self.state.get("syn_t", 0) > 5 * 3600:
+            try:   # the synoptic grid is a heavy request: at most every 5 hours
+                self.syn_text = maps.synoptic_png(syn_path, self.s, now)
+                self.state["syn_text"] = self.syn_text
+                self.state["syn_t"] = int(time.time())
+            except Exception as e:
+                print("synoptic failed:", e)
         rad_path = os.path.join(SITE, "radar.png")
         if self.radar:
             maps.radar_png(rad_path, self.radar)
-        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, ims_data=self.ims)
+        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, ims_data=self.ims, verify_data=self.verify)
         fc, meta = ai.forecast(digest, [syn_path, rad_path], now.strftime("%A %d/%m/%Y %H:%M"),
                                usage_path=os.path.join(DATA, "ai_usage.json"))
         st = self.state
@@ -294,11 +312,12 @@ class Bot:
             telegram.send(st, "עוד אין לי נתונים, נסה בעוד כמה דקות.")
             return
         telegram.call("sendChatAction", chat_id=st.get("tg_chat"), action="typing")
-        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True, ims_data=self.ims)
+        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True, ims_data=self.ims, verify_data=self.verify)
         # short memory: the last exchanges of the past 2 hours, for follow-up questions
         hist = [h for h in st.get("qa_hist", []) if time.time() - h["t"] < 2 * 3600][-4:]
         reply = ai.answer(text, digest, self.fc, now.strftime("%A %d/%m/%Y %H:%M"),
-                          usage_path=os.path.join(DATA, "ai_usage.json"), history=hist)
+                          usage_path=os.path.join(DATA, "ai_usage.json"), history=hist,
+                          timeline_text=messages.timeline_text(self.an, self.fc, now))
         st["qa_count"] += 1
         hist.append({"t": int(time.time()), "q": text[:500], "a": reply[:800]})
         st["qa_hist"] = hist[-4:]
@@ -322,6 +341,7 @@ class Bot:
     def build_page(self, now):
         if self.radar:
             maps.radar_png(os.path.join(SITE, "radar.png"), self.radar)
+            maps.nowcast_frames(self.radar, os.path.join(SITE, "nowcast"))
         page.build(os.path.join(SITE, "index.html"), self.an, self.fc, self.state.get("ai_meta"),
                    self.radar, now, self.status, outlook_days=self.outlook, ims=self.ims,
                    bot_user=self.state.get("tg_user"))
@@ -348,6 +368,7 @@ class Bot:
             self.models["outlook"] = self.outlook
         new_radar = self._safe("radar", self.step_radar)
         self._safe("ims", self.step_ims, now)
+        self._safe("verify", self.step_verify)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims)
         if an:
             self.an = an

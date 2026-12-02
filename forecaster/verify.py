@@ -1,0 +1,87 @@
+"""Learning from reality: compare what each model forecast (3-24 h ahead)
+with what the IMS rain gauge measured, hour by hour, over the last N days.
+The summary goes to the AI forecaster as each model's recent track record."""
+import glob
+import json
+import os
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+from . import config
+
+WET_MM = 0.3      # an hour counts as wet from 0.3 mm
+
+
+def observed_hours(data_dir, loc="home", days=21):
+    """{'YYYY-MM-DDTHH': mm in that hour} from the IMS log (10-minute sums)."""
+    seen, out = set(), defaultdict(float)
+    cutoff = datetime.now(config.TZ) - timedelta(days=days)
+    for path in sorted(glob.glob(os.path.join(data_dir, "log", "ims-*.jsonl"))):
+        for line in open(path, encoding="utf-8"):
+            try:
+                rec = json.loads(line)
+                t, mm = rec[loc][0], rec[loc][1]
+            except (ValueError, KeyError, TypeError, IndexError):
+                continue
+            if t in seen or mm is None:
+                continue
+            seen.add(t)
+            dt = datetime.fromisoformat(t)
+            if dt < cutoff:
+                continue
+            # a 10-minute value stamped HH:MM covers the 10 minutes before it
+            h = (dt - timedelta(minutes=1)).strftime("%Y-%m-%dT%H")
+            out[h] += mm
+    return out
+
+
+def run(data_dir, days=21):
+    obs = observed_hours(data_dir, days=days)
+    if not obs:
+        return {"n_hours": 0}
+    stats = defaultdict(lambda: {"hit": 0, "miss": 0, "false": 0, "ok": 0})
+    used = set()
+    for path in sorted(glob.glob(os.path.join(data_dir, "log", "fc-*.jsonl"))):
+        for line in open(path, encoding="utf-8"):
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            made = datetime.fromtimestamp(rec["t"], config.TZ)
+            for row in rec.get("regions", {}).get("dan", []):
+                stamp, p, _mm, models = row
+                hour = datetime.strptime(f"{made.year}-{stamp}", "%Y-%m-%dT%H").replace(tzinfo=config.TZ)
+                lead = (hour - made).total_seconds() / 3600
+                key = hour.strftime("%Y-%m-%dT%H")
+                if not 3 <= lead <= 24 or key not in obs:
+                    continue
+                wet = obs[key] >= WET_MM
+                used.add(key)
+                preds = dict(models)
+                preds["ensemble(p>=50%)"] = 1.0 if p >= 0.5 else 0.0
+                for m, v in preds.items():
+                    if v is None:
+                        continue
+                    f = v >= WET_MM if m != "ensemble(p>=50%)" else v > 0
+                    s = stats[m]
+                    s["hit" if f and wet else "miss" if wet else "false" if f else "ok"] += 1
+    res = {"n_hours": len(used), "wet_hours": sum(1 for k in used if obs[k] >= WET_MM),
+           "days": days, "models": {}}
+    for m, s in stats.items():
+        wet = s["hit"] + s["miss"]
+        fc_wet = s["hit"] + s["false"]
+        res["models"][m] = {**s,
+                            "caught": round(s["hit"] / wet, 2) if wet else None,          # of real rain hours
+                            "false_alarm": round(s["false"] / fc_wet, 2) if fc_wet else None}
+    return res
+
+
+def digest_lines(v):
+    if not v or v.get("wet_hours", 0) < 5:
+        return []
+    lines = [f"\n## Track record at Tel Aviv (IMS gauge, last {v['days']} days, forecasts 3-24h ahead, "
+             f"{v['n_hours']} hours checked, {v['wet_hours']} wet)",
+             "model | caught (share of real rain hours forecast wet) | false alarm (share of wet forecasts that stayed dry)"]
+    for m, s in sorted(v["models"].items()):
+        lines.append(f"{m} | {s['caught']} | {s['false_alarm']}")
+    return lines

@@ -48,9 +48,14 @@ def radar_now(loc_radar, outlook=None, obs=None):
     start / stop, how strong. Conservative on "stops": the point AND everything
     within 3 km must be dry for 30 minutes. obs = nearest IMS gauge (ground truth).
     Beyond the 2-hour radar horizon the end comes from the models."""
-    past, fut = loc_radar["past"], loc_radar["future"]
-    now_rate = past[-1]["rate"] or 0.0
-    near_now = past[-1]["near"] or 0.0
+    # the last radar image is 5-20 minutes old: "now" = the nowcast step closest to the clock
+    series = [loc_radar["past"][-1]] + list(loc_radar["future"])
+    now_ts = datetime.now(config.TZ).timestamp()
+    cur = max([i for i, f in enumerate(series) if f["t"] <= now_ts + 300] or [0])
+    frame_age = (now_ts - loc_radar["past"][-1]["t"]) / 60
+    fut = series[cur + 1:]
+    now_rate = series[cur]["rate"] or 0.0
+    near_now = series[cur]["near"] or 0.0
     gauge = (obs or {}).get("rain10")
     age = None
     try:
@@ -90,6 +95,7 @@ def radar_now(loc_radar, outlook=None, obs=None):
                 stop_model = outlook[j]["t"]
                 break
     return {"raining": raining, "rate": round(now_rate, 1), "near": near_now, "gauge": gauge,
+            "max15": loc_radar.get("max15") or 0, "frame_age": round(frame_age), "now_t": series[cur]["t"],
             "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
             "stop_model": stop_model, "horizon": horizon,
             "peak": round(peak, 1), "nearest_km": loc_radar.get("nearest_km")}
@@ -201,7 +207,7 @@ def build(models_data, radar_data, now=None, ims_data=None):
     return res
 
 
-def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=None):
+def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=None, verify_data=None):
     """Compact text table for the AI: hourly next 24 h, 3-hourly to 72 h."""
     lines = []
     up = models_data["upper"]
@@ -257,4 +263,6 @@ def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=
             seq = " ".join(f"{(f['rate'] or 0):.1f}" for f in fut)
             lines.append(f"- {k}: now {r['rate']} mm/h (max within 3 km {r['near']}), nearest rain "
                          f"{r['nearest_km']} km; nowcast next 2h every 10 min: {seq}")
+    from .verify import digest_lines
+    lines += digest_lines(verify_data)
     return "\n".join(lines)

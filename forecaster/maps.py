@@ -106,3 +106,39 @@ def radar_png(path, radar):
         ax.set_title(title)
     fig.savefig(path, dpi=70)
     plt.close(fig)
+
+
+def _px_to_lonlat(x, y, z):
+    import math
+    n = 256 * 2 ** z
+    lon = x / n * 360 - 180
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
+    return lon, lat
+
+
+NOWCAST_COLORS = [  # (mm/h from, RGBA) - light to dark blue, like the live radar
+    (0.2, (160, 210, 255, 150)), (0.7, (95, 170, 245, 175)), (2.5, (40, 120, 225, 200)),
+    (8.0, (20, 70, 180, 220)), (25.0, (10, 35, 110, 235)),
+]
+
+
+def nowcast_frames(radar_data, outdir):
+    """Our 2-hour nowcast as transparent PNG overlays for the live map.
+    -> {"bounds": [[s, w], [n, e]], "frames": [{"t", "src"}]}"""
+    from PIL import Image
+    os.makedirs(outdir, exist_ok=True)
+    g = radar_data["_grid"]
+    w, n = _px_to_lonlat(g.ox, g.oy, g.z)
+    e, s = _px_to_lonlat(g.ox + g.w, g.oy + g.h, g.z)
+    frames = []
+    for i, fld in enumerate(radar_data["_fc"]):
+        rgba = np.zeros(fld.shape + (4,), dtype=np.uint8)
+        for thr, col in NOWCAST_COLORS:
+            rgba[fld >= thr] = col
+        name = f"nc{i:02d}.png"
+        Image.fromarray(rgba, "RGBA").save(os.path.join(outdir, name), optimize=True)
+        frames.append({"t": int(radar_data["time"] + (i + 1) * 600), "src": f"nowcast/{name}"})
+    meta = {"bounds": [[s, w], [n, e]], "frames": frames}
+    with open(os.path.join(outdir, "index.json"), "w") as f:
+        json.dump(meta, f)
+    return meta
