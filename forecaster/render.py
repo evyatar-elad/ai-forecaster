@@ -2,7 +2,7 @@
 words, clothing, day labels. Also a rule-based forecast in the same structure
 as the AI one, used when the AI is unavailable."""
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from . import config
 
@@ -41,14 +41,27 @@ def rate_key(rate):
 def chance_word(p):
     """p: 0-100"""
     if p >= 85:
-        return "כמעט בטוח"
+        return "סיכוי גבוה מאוד"
     if p >= 60:
-        return "סביר"
+        return "סיכוי גבוה"
     if p >= 35:
-        return "אולי"
+        return "סיכוי בינוני"
     if p >= 15:
-        return "לא סביר"
-    return "לא צפוי"
+        return "סיכוי נמוך"
+    return "סיכוי קלוש"
+
+
+def wind_word(gust):
+    """plain meaning of the strongest gusts (km/h) for an e-bike rider."""
+    if gust is None or gust < 20:
+        return "רוח חלשה"
+    if gust < 35:
+        return "רוח ערה"
+    if gust < 50:
+        return "רוח חזקה, מורגשת ברכיבה"
+    if gust < 70:
+        return "רוח חזקה מאוד, רכיבה לא נעימה"
+    return "סערה - לא לרכוב"
 
 
 def rain_phrase(rain, on_off=False):
@@ -172,10 +185,21 @@ def temps_line(outlook, hours=14):
     w = [h["gust"] for h in outlook[:hours] if h["gust"] is not None]
     if not t:
         return ""
-    s = f"🌡 {min(t):.0f}-{max(t):.0f}° · מרגיש {min(f):.0f}-{max(f):.0f}°"
-    if w and max(w) >= 35:
-        s += f" · 💨 רוח עד {max(w):.0f} קמ\"ש"
+    rng = lambda a, b: f"{a:.0f}°" if round(a) == round(b) else f"{a:.0f}-{b:.0f}°"
+    s = f"🌡 {rng(min(t), max(t))} · מרגיש {rng(min(f), max(f))}"
+    if w and max(w) >= 20:
+        s += f" · 💨 {wind_word(max(w))} (עד {max(w):.0f} קמ\"ש)"
     return s
+
+
+def rest_of_day(outlook, now, day=0):
+    """hourly rows of one calendar day (today: from now on)."""
+    out = []
+    for h in outlook:
+        t = datetime.fromisoformat(h["t"]).replace(tzinfo=config.TZ)
+        if (t.date() - now.date()).days == day and (day or t >= now.replace(minute=0, second=0, microsecond=0)):
+            out.append(h)
+    return out
 
 
 def wear_items(w):

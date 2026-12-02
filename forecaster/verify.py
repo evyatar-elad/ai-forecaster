@@ -65,6 +65,35 @@ def run(data_dir, days=21):
                     f = v >= WET_MM if m != "ensemble(p>=50%)" else v > 0
                     s = stats[m]
                     s["hit" if f and wet else "miss" if wet else "false" if f else "ok"] += 1
+    # the AI forecaster itself (hourly forecasts, 3-24 h ahead): wet = rain and chance >= 50%
+    week = {"this": {"hit": 0, "miss": 0, "false": 0, "ok": 0}, "prev": {"hit": 0, "miss": 0, "false": 0, "ok": 0}}
+    now = datetime.now(config.TZ)
+    for path in sorted(glob.glob(os.path.join(data_dir, "log", "ai-*.jsonl"))):
+        for line in open(path, encoding="utf-8"):
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            made = datetime.fromtimestamp(rec["t"], config.TZ)
+            for h in (rec.get("fc") or {}).get("hours", []):
+                try:
+                    hour = datetime.strptime(h["t"][:13], "%Y-%m-%d %H").replace(tzinfo=config.TZ)
+                except (KeyError, ValueError):
+                    continue
+                lead = (hour - made).total_seconds() / 3600
+                key = hour.strftime("%Y-%m-%dT%H")
+                if not 3 <= lead <= 24 or key not in obs:
+                    continue
+                wet = obs[key] >= WET_MM
+                used.add(key)
+                f = h.get("rain") != "none" and (h.get("chance") or 0) >= 50
+                k = "hit" if f and wet else "miss" if wet else "false" if f else "ok"
+                stats["החזאי (Claude)"][k] += 1
+                age = (now - hour).days
+                if age < 7:
+                    week["this"][k] += 1
+                elif age < 14:
+                    week["prev"][k] += 1
     res = {"n_hours": len(used), "wet_hours": sum(1 for k in used if obs[k] >= WET_MM),
            "days": days, "models": {}}
     for m, s in stats.items():
@@ -73,6 +102,10 @@ def run(data_dir, days=21):
         res["models"][m] = {**s,
                             "caught": round(s["hit"] / wet, 2) if wet else None,          # of real rain hours
                             "false_alarm": round(s["false"] / fc_wet, 2) if fc_wet else None}
+    def score(x):
+        wet = x["hit"] + x["miss"]
+        return round(x["hit"] / wet, 2) if wet else None
+    res["ai_week"] = {"this": score(week["this"]), "prev": score(week["prev"])}
     return res
 
 

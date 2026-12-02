@@ -145,7 +145,15 @@ def seg_text(s):
 def chance_text(chance):
     if chance is None:
         return ""
-    return f"{R.chance_word(chance)} {chance}%"
+    return f"{R.chance_word(chance)} ({chance}%)"
+
+
+def radar_until(rad, now):
+    """the time the radar part of the timeline covers until (same rule as build)."""
+    if not rad or not rad.get("horizon"):
+        return None
+    horizon = datetime.fromtimestamp(rad["horizon"] + 600, now.tzinfo)
+    return (horizon - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
 
 
 def now_sentence(rad, now):
@@ -162,7 +170,7 @@ def now_sentence(rad, now):
 
 
 def _now_core(rad, now):
-    hz = _local(rad["horizon"]) if rad.get("horizon") else None
+    hz = radar_until(rad, now)
     if rad["raining"]:
         w = R.RAIN[R.rate_key(max(rad["rate"], 0.2))][0]
         if rad["stop"]:
@@ -175,7 +183,7 @@ def _now_core(rad, now):
         elif rad.get("stop_model"):
             end = f"כנראה ימשיך עד סביב {rad['stop_model'][11:16]}"
         else:
-            end = f"ימשיך לפחות עד {hz:%H:%M}" if hz else "ימשיך לפחות שעתיים"
+            end = f"צפוי להימשך גם אחרי {hz:%H:%M}" if hz else "צפוי להימשך יותר משעתיים"
         return f"יורד עכשיו {w}. {end}"
     if rad["start"]:
         w = R.RAIN[R.rate_key(max(rad["peak"], 0.2))][0]
@@ -188,11 +196,12 @@ def _now_core(rad, now):
         else:
             tail = ""
         return f"{w} צפוי להתחיל {when}{tail}"
-    return f"יבש לפחות עד {hz:%H:%M}" if hz else "יבש בשעתיים הקרובות"
+    return f"בלי גשם עד {hz:%H:%M}" if hz else "בלי גשם בשעתיים הקרובות"
 
 
-def next_change(hours, now):
-    """what happens after the radar's 2 hours, relative to how they end."""
+def next_change(hours, now, rad=None):
+    """after the radar part: the next rain (if it ends dry) or when rain ends (if wet).
+    These hours come from the forecast, not from the radar - say so."""
     radar = [h for h in hours if h["src"] == "radar"]
     rest = [h for h in hours if h["src"] != "radar"]
     if not rest:
@@ -203,10 +212,12 @@ def next_change(hours, now):
         if not wet_end and h["show"] != "none":
             run = [x for x in rest[i:i + 6] if x["show"] == h["show"]]
             ch = max(x["chance"] or 0 for x in run)
-            return f"הגשם הבא: {lab} {h['t']:%H}:00, {R.rain_phrase(h['show'], h['on_off'])} ({chance_text(ch)})"
+            unseen = (i == 0 and rad and (rad.get("nearest_km") or 99) > 30)
+            return (f"אחר כך, לפי התחזית: {R.rain_phrase(h['show'], h['on_off'])} מ-{lab} {h['t']:%H}:00, "
+                    f"{chance_text(ch)}" + (". המכ\"ם עוד לא רואה את הגשם הזה" if unseen else ""))
         if wet_end and h["show"] == "none":
-            return f"הגשם צפוי להיגמר: {lab} בערך ב-{h['t']:%H}:00"
-    return "בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
+            return f"אחר כך, לפי התחזית: הגשם צפוי להיגמר {lab} בערך ב-{h['t']:%H}:00"
+    return "אחר כך, לפי התחזית: בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
 
 
 def gauge_text(obs, station):

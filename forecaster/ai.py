@@ -55,12 +55,11 @@ HOUR = {
 SCHEMA = {
     "type": "object",
     "properties": {
-        "today": {"type": "string", "description": "central Tel Aviv, the rest of today, one short line (max 14 words)"},
-        "tomorrow": {"type": "string", "description": "central Tel Aviv, tomorrow, one short line (max 14 words)"},
+        "today": {"type": "string", "description": "central Tel Aviv, the rest of today, one short line (max 14 words), no clock times"},
+        "tomorrow": {"type": "string", "description": "central Tel Aviv, tomorrow, one short line (max 14 words), no clock times"},
         "hours": {"type": "array", "items": HOUR,
                   "description": "central Tel Aviv, EVERY hour from the current hour for the next 36 hours, in order. "
                                  "For the first 2 hours follow the radar nowcast."},
-        "bike_tip": {"type": "string", "description": "e-bike, max 12 words, e.g. 'יש הפסקות של חצי שעה - לבדוק מכ\"ם לפני יציאה'. empty if none"},
         "wear": {"type": "object", "description": "for going out during the coming daytime (today; if it is already after 17:00, tomorrow). "
                                                   "His usual layers: t-shirt, sweatshirt, coat on top if needed. Thermal undershirt / "
                                                   "thermal leggings only for real cold or strong cold wind",
@@ -77,7 +76,6 @@ SCHEMA = {
             "level": {"type": "string", "enum": ["high", "medium", "low"]},
             "text": {"type": "string", "description": "max 14 Hebrew words: what is sure and what is not, e.g. 'שיירד גשם - בטוח. השעה המדויקת - פחות'"},
         }, "required": ["level", "text"], "additionalProperties": False},
-        "others": {"type": "string", "description": "Givatayim / Or Yehuda: one short line only if different from central Tel Aviv, else empty"},
         "jlm": {"type": "object", "properties": {
             "today": {"type": "string", "description": "max 14 words"},
             "tomorrow": {"type": "string", "description": "max 14 words"},
@@ -91,7 +89,7 @@ SCHEMA = {
                  }, "required": ["date", "text"], "additionalProperties": False}},
         "tech": {"type": "string", "description": "for the curious only, may use professional terms: the situation and which models you trusted and why, 3-5 sentences"},
     },
-    "required": ["today", "tomorrow", "hours", "bike_tip", "wear", "reliability", "others", "jlm", "days", "tech"],
+    "required": ["today", "tomorrow", "hours", "wear", "reliability", "jlm", "days", "tech"],
     "additionalProperties": False,
 }
 

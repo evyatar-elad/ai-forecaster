@@ -17,6 +17,7 @@ COMMANDS = [  # shown in Telegram's "/" menu
     ("quiet", "בלי התראות עד מחר בבוקר"),
     ("tlv", "התראות גשם למרכז ת\"א: הפעלה/כיבוי"),
     ("jlm", "ירושלים בתחזיות ובהתראות: הפעלה/כיבוי"),
+    ("more", "גבעתיים ואור יהודה בתחזיות: הפעלה/כיבוי"),
     ("ai", "ניתוח חדש עכשיו"),
     ("help", "עזרה"),
 ]
@@ -33,6 +34,7 @@ HELP = """שלום! אני החזאי של אביתר 🌦
 /quiet - שקט עד הבוקר
 /tlv - התראות למרכז ת"א
 /jlm - ירושלים בתחזיות ובהתראות
+/more - גבעתיים ואור יהודה בתחזיות
 /ai - ניתוח חדש עכשיו
 
 <b>אפשר לכתוב לי חופשי</b>, למשל:
@@ -75,7 +77,7 @@ def timeline_text(an, fc, now):
     return "\n".join(lines)
 
 
-def brief(an, fc, now, kind="morning", ims=None, show_jlm=False):
+def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False, ai_t=0):
     """kind: morning | evening | now. Everything comes from timeline.build."""
     fc = fc or R.rule_forecast(an, now)
     hours = T.build(an, fc, now)
@@ -85,15 +87,13 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False):
         out.append("<i>(בלי ניתוח AI כרגע - לפי המודלים והמכ\"ם)</i>")
     if kind != "evening":
         out.append(f"📡 <b>עכשיו:</b> {e(T.now_sentence(loc.get('radar'), now))}")
-        g = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))
-        if g:
-            out.append(f"🌧 {e(g)}")
-        nc = T.next_change(hours, now)
+        nc = T.next_change(hours, now, loc.get('radar'))
         if nc:
             out.append(f"⏭ {e(nc)}")
-    if kind == "morning" and fc.get("today"):
+    ai_fresh = not fc.get("_rules") and now.timestamp() - ai_t < 3 * 3600
+    if kind == "morning" and ai_fresh and fc.get("today"):
         out.append(f"📋 {e(fc['today'])}")
-    if kind == "evening" and fc.get("tomorrow"):
+    if kind == "evening" and ai_fresh and fc.get("tomorrow"):
         out.append(f"📋 <b>מחר:</b> {e(fc['tomorrow'])}")
     out.append(LINE)
     if kind == "evening":
@@ -110,22 +110,21 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False):
     out.append(f"🚲 <b>לרכוב{(' ' + lab.strip()) if lab else ''}:</b> {', '.join(ok) if ok else 'אין זמן יבש'}")
     if no:
         out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
-    if fc.get("bike_tip"):
-        out.append(f"💡 {e(fc['bike_tip'])}")
     if kind != "now":
         items = R.wear_items(fc.get("wear") or {})
         out.append(" · ".join(f"{i} {e(t)}" for i, t in items))
-        if (fc.get("wear") or {}).get("tip"):
+        if ai_fresh and (fc.get("wear") or {}).get("tip"):
             out.append(f"💡 {e(fc['wear']['tip'])}")
-    tl = R.temps_line(loc["outlook"][24 - now.hour + 6: 24 - now.hour + 22] if kind == "evening" else loc["outlook"])
+    tl = R.temps_line(R.rest_of_day(loc["outlook"], now, 1 if kind == "evening" else 0), hours=24)
     if tl:
         out.append(tl)
     rel = fc.get("reliability")
     if rel and kind != "now":
         dots, word = R.REL[rel["level"]]
-        out.append(f"🎯 אמינות {word} {dots} - {e(rel['text'])}")
-    if fc.get("others") and kind != "evening":
-        out.append(f"📍 {e(fc['others'])}")
+        out.append(f"🎯 כמה בטוחה התחזית: {word} {dots} - {e(rel['text'])}")
+    if show_more and kind != "evening":
+        for k in ("givatayim", "or_yehuda"):
+            out.append(f"📍 <b>{e(an['locations'][k]['name'])}:</b> {e(T.now_sentence(an['locations'][k].get('radar'), now))}")
     if show_jlm:
         jlm = fc.get("jlm") or {}
         jl = jlm.get("tomorrow") if kind == "evening" else jlm.get("today")

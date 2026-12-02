@@ -91,6 +91,7 @@ img{max-width:100%;height:auto;border-radius:10px}
 ul{margin:6px 0;padding-inline-start:20px}
 .layout .col>.card:first-child{margin-top:0}
 .more{display:grid;grid-template-columns:1fr;gap:0}
+.ahead{margin-top:2px}
 @media (min-width:1000px){.layout{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:14px;align-items:start}
  .layout .col>.card{margin:0 0 14px}.more{grid-template-columns:1fr 1fr;column-gap:14px}.more #radar{grid-column:1/-1}}
 @media (max-width:999px){.layout{display:flex;flex-direction:column}.layout .col{display:contents}
@@ -191,14 +192,15 @@ def seg_rows(segs, now):
         icon = R.RAIN[k][1]
         b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
         c = (f'<span class="c">{T.chance_text(sg["chance"])}</span>'
-             if k != "none" and sg["chance"] is not None else "<span></span>")
-        note = f'<span class="n">{e(" · ".join(sg["notes"]))}</span>' if sg["notes"] else ""
+             if k != "none" and sg["chance"] is not None else "")
+        sub = " · ".join(x for x in (c, e(" · ".join(sg["notes"]))) if x)
+        note = f'<span class="n">{sub}</span>' if sub else ""
         tt = ""
         if sg.get("tmin") is not None:
             tt = f"{sg['tmin']:.0f}°" if round(sg["tmin"]) == round(sg["tmax"]) else f"{sg['tmin']:.0f}-{sg['tmax']:.0f}°"
-        out.append(f'<div class="hrow" style="grid-template-columns:96px 28px 1fr auto 52px;border-inline-start-color:{RAIN_COLOR[k]}">'
+        out.append(f'<div class="hrow" style="grid-template-columns:96px 28px 1fr 52px;border-inline-start-color:{RAIN_COLOR[k]}">'
                    f'<span class="t" dir="ltr" style="text-align:right">{sg["start"]:%H:%M}-{b}</span><span class="i">{icon}</span>'
-                   f'<span>{e(T.seg_text(sg))}{note}</span>{c}<span class="tp">{tt}</span></div>')
+                   f'<span>{e(T.seg_text(sg))}{note}</span><span class="tp">{tt}</span></div>')
     return "".join(out)
 
 
@@ -224,8 +226,15 @@ def ride_bar(win, label_now=None):
             f'<p class="mute" style="margin:4px 0 0">{"<br>".join(txt)}</p>')
 
 
-def days_html(outlook_days, ai_days, now):
-    rows_in = [r for r in (outlook_days or []) if r.get("temperature_2m_min") is not None]
+def days_html(outlook_days, ai_days, now, hourly=None):
+    rows_in = [dict(r) for r in (outlook_days or []) if r.get("temperature_2m_min") is not None]
+    # tomorrow: use the same hourly data as the "tomorrow" card, so the numbers agree
+    tmr = R.rest_of_day(hourly or [], now, 1)
+    tt = [h["temp"] for h in tmr if h["temp"] is not None]
+    for r in rows_in:
+        if tt and r["date"] == (now + timedelta(days=1)).strftime("%Y-%m-%d"):
+            r["temperature_2m_min"], r["temperature_2m_max"] = min(tt), max(tt)
+    rows_in = [r for r in rows_in if r["date"] > now.strftime("%Y-%m-%d")]
     if not rows_in:
         return ""
     texts = {d["date"]: d["text"] for d in (ai_days or [])}
@@ -236,7 +245,7 @@ def days_html(outlook_days, ai_days, now):
     for r in rows_in:
         d = datetime.fromisoformat(r["date"]).replace(tzinfo=config.TZ)
         dd = (d.date() - now.date()).days
-        if dd < 0:
+        if dd < 1:
             continue
         name = {0: "היום", 1: "מחר"}.get(dd, R.DAYS_FULL[d.weekday()])
         p = r.get("p_wet")
@@ -280,7 +289,34 @@ def wear_chips(w):
 
 
 # ---------- page ----------
-def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims=None, bot_user=None):
+def scores_html(v):
+    """forecast vs the IMS rain gauge (Tel Aviv coast), 3-24 hours ahead."""
+    if not v or v.get("wet_hours", 0) < 5:
+        n = (v or {}).get("wet_hours", 0)
+        return ('<p>כל שעה נבדקת מול מד הגשם של השירות המטאורולוגי בתל אביב חוף: האם ירד גשם, '
+                'והאם התחזית (3-24 שעות מראש) אמרה שיירד.</p>'
+                f'<p class="mute">עוד אין מספיק שעות גשם להשוואה ({n} עד עכשיו, צריך לפחות 5). זה יתמלא בימים הגשומים הבאים.</p>')
+    rows = []
+    items = sorted(v["models"].items(), key=lambda kv: (kv[0] != "החזאי (Claude)", -(kv[1]["caught"] or 0)))
+    for m, st in items:
+        c = f"{round(st['caught'] * 100)}%" if st["caught"] is not None else "-"
+        f = f"{round(st['false_alarm'] * 100)}%" if st["false_alarm"] is not None else "-"
+        b = ' style="font-weight:800"' if m.startswith("החזאי") else ""
+        m = {"ensemble(p>=50%)": "כל ההרצות יחד (רוב של 50%+)"}.get(m, m)
+        rows.append(f'<div class="mrow"{b}><span>{e(m)}</span><span>תפס {c} משעות הגשם</span><span class="mute">שווא {f}</span></div>')
+    wk = v.get("ai_week") or {}
+    trend = ""
+    if wk.get("this") is not None and wk.get("prev") is not None:
+        d = round((wk["this"] - wk["prev"]) * 100)
+        trend = (f'<p>החזאי השבוע: תפס {round(wk["this"] * 100)}% משעות הגשם, לעומת {round(wk["prev"] * 100)}% בשבוע שלפני '
+                 f'({"שיפור" if d > 0 else "ירידה" if d < 0 else "בלי שינוי"} של {abs(d)}%).</p>')
+    return (f'<p>מול מד הגשם בתל אביב חוף, {v["days"]} הימים האחרונים: {v["n_hours"]} שעות נבדקו, '
+            f'ב-{v["wet_hours"]} מהן ירד גשם. "תפס" = כמה משעות הגשם נחזו מראש. "שווא" = כמה מהתחזיות לגשם לא התממשו.</p>'
+            f'{trend}<div class="mtable">{"".join(rows)}</div>'
+            '<p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p>')
+
+
+def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims=None, bot_user=None, verify_data=None):
     fc = fc or R.rule_forecast(an, now)
     loc = an["locations"]["home"]
     rad = loc.get("radar")
@@ -293,86 +329,95 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     if status:
         P.append(f'<div class="card" style="background:var(--warn)">{e(status)}</div>')
 
-    # ---- hero: central TA, now and the next 2 hours ----
+    ai_fresh = bool(fc_meta) and not fc.get("_rules") and now.timestamp() - fc_meta.get("t", 0) < 3 * 3600
+    E = []      # full-width row under the three columns (days ahead)
+
+    # ---- TODAY, right column: central TA now + the next 2 hours + riding today ----
     if rad and radar_data:
         wet_soon = rad["raining"] or (rad["start"] and rad["start"] - now.timestamp() < 40 * 60)
         key = R.rate_key(max(rad["rate"], 0.2)) if rad["raining"] else (
             R.rate_key(max(rad["peak"], 0.2)) if rad["start"] else "none")
         icon = R.RAIN[key][1] if key != "none" else R.hour_icon({"p": 0, "mm": 0, "cloud": hours[0].get("cloud") if hours else 0}, now)
+        win_today = T.ride_windows(hours, 0, now)
         if wet_soon:
             pill = '<span class="pill no">🚌 עכשיו עדיף אוטובוס</span>'
         else:
-            win = T.ride_windows(hours, 0, now)
             until = ""
-            if win and win[0][2]:
-                until = f" עד {win[0][1]:%H:%M}" if win[0][1].hour else ""
+            if win_today and win_today[0][2]:
+                until = f" עד {T.fmt_window(win_today[0][0], win_today[0][1]).split('-')[1]}"
             pill = f'<span class="pill ok">🚲 עכשיו אפשר לרכוב{until}</span>'
-        # when the predicted stop/start time passes before the page refreshes, mark it
-        exp = rad["stop"] or rad["start"] or 0
-        nc = T.next_change(hours, now)
+        exp = rad["stop"] or rad["start"] or 0       # marked on the page when this time passes
+        nc = T.next_change(hours, now, rad)
         h0 = hours[0] if hours else {}
         feels = ""
         if h0.get("feels") is not None:
             feels = f"מרגיש {h0['feels']:.0f}°"
-            if h0.get("gust") and h0["gust"] >= 30:
-                feels += f"<br>💨 רוח עד {h0['gust']:.0f} קמ\"ש"
-        temps = R.temps_line(loc["outlook"])
+            if h0.get("gust") and h0["gust"] >= 20:
+                feels += f"<br>💨 {R.wind_word(h0['gust'])}"
+        rest = R.rest_of_day(loc["outlook"], now, 0)
+        temps = ""
+        if rest:
+            tt = [h["temp"] for h in rest if h["temp"] is not None]
+            temps = f"בהמשך היום: {min(tt):.0f}-{max(tt):.0f}°" if tt else ""
         deg = f"{h0['temp']:.0f}°" if h0.get("temp") is not None else ""
+        series = [radar_data["locations"]["home"]["past"][-1]] + radar_data["locations"]["home"]["future"]
+        any_rain = rad["raining"] or any((f["rate"] or 0) >= 0.2 for f in series if f["t"] >= rad.get("now_t", 0))
+        chart = (now_bars(radar_data["locations"]["home"]) if any_rain else "")
+        ride = ""
+        if win_today:
+            ride = (f'<div class="dayh">🚲 מתי לרכוב היום</div>{ride_bar(win_today, "עכשיו")}'
+                    '<div class="legend"><span><i style="background:var(--ok)"></i>יבש - אפשר לרכוב</span>'
+                    '<span><i style="background:var(--no)"></i>גשם או סיכוי גבוה לגשם - עדיף אוטובוס</span></div>')
         A.append(f'<section class="card hero o1"><div class="place">📍 מרכז ת"א · {R.day_label(now, now)} · '
                  f'<span id="clock">{now:%H:%M}</span></div>'
                  f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'
-                 f'<span class="fl">{feels}<br>{e(temps.replace("🌡 ", "היום: "))}</span></div>'
+                 f'<span class="fl">{feels}<br>{e(temps)}</span></div>'
                  f'<p class="say" data-exp="{exp}">{e(T.now_sentence(rad, now))}</p>'
                  + (f'<p class="next">⏭ {e(nc)}</p>' if nc else "")
-                 + f'{pill}{now_bars(radar_data["locations"]["home"])}'
+                 + pill + chart
                  + f'<div class="chips">{wear_chips(fc.get("wear") or {})}</div>'
-                 + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if (fc.get("wear") or {}).get("tip") else "")
-                 + '</section>')
+                 + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if ai_fresh and (fc.get("wear") or {}).get("tip") else "")
+                 + ride + '</section>')
 
-    # ---- next hours, one row per hour ----
-    B.append('<section class="card o2"><h2>🕐 השעות הקרובות</h2>'
-             + (f'<p class="lead">{e(fc["today"])}</p>' if fc.get("today") else "")
-             + hour_rows(hours, now, 12)
-             + '<p class="mute" style="margin:6px 0 0">📡 = לפי המכ"ם (השעתיים הקרובות). האחוז = הסיכוי שיירד גשם באותה שעה.</p>'
-             + legend() + '</section>')
-
-    # ---- tomorrow ----
-    tmr = T.segments(hours, day=1, now=now)
-    if tmr:
-        C.append(f'<section class="card o4"><h2>📆 {R.day_label(now + timedelta(days=1), now)}</h2>'
-                 + (f'<p class="lead">{e(fc["tomorrow"])}</p>' if fc.get("tomorrow") else "")
-                 + seg_rows(tmr, now) + '</section>')
-
-    # ---- bike ----
-    parts = []
-    for day in (0, 1):
-        win = T.ride_windows(hours, day, now)
-        if win:
-            dt = now + timedelta(days=day)
-            parts.append(f'<div class="dayh">{R.day_label(dt, now)}</div>{ride_bar(win, "עכשיו" if day == 0 else None)}')
-    if parts:
-        B.append('<section class="card o3"><h2>🚲 מתי לרכוב</h2>' + "".join(parts)
-                 + '<div class="legend"><span><i style="background:var(--ok)"></i>יבש - אפשר לרכוב</span>'
-                   '<span><i style="background:var(--no)"></i>גשם או סיכוי גבוה לגשם - עדיף אוטובוס</span></div>'
-                 + (f'<p class="sub">💡 {e(fc["bike_tip"])}</p>' if fc.get("bike_tip") else "") + '</section>')
-
-    # ---- reliability ----
+    # ---- TODAY, middle column: hour by hour + how sure ----
     rel = fc.get("reliability")
     roll = an["regions"]["dan"]["outlook"]
+    relh = ""
     if rel:
         dots, word = R.REL[rel["level"]]
-        C.append(f'<section class="card o5"><h2>🎯 כמה זה בטוח</h2><div class="rel"><span class="dots">{dots}</span>'
-                 f'<span><b>אמינות {word}</b> - {e(rel["text"])}</span></div>'
-                 f'<details style="margin-top:10px"><summary class="mute">מה אומרות תוכנות החיזוי השונות</summary>{models_html(roll)}</details></section>')
+        relh = (f'<div class="rel" style="margin-top:12px"><span class="dots">{dots}</span>'
+                f'<span><b>כמה בטוחה התחזית להיום ולמחר: {word}</b> - {e(rel["text"])}</span></div>')
+    B.append('<section class="card o2"><h2>🕐 השעות הקרובות</h2>'
+             + (f'<p class="lead">{e(fc["today"])}</p>' if ai_fresh and fc.get("today") else "")
+             + hour_rows(hours, now, 12)
+             + '<p class="mute" style="margin:6px 0 0">📡 = לפי המכ"ם. בשאר השעות: הסיכוי שיירד גשם באותה שעה.</p>'
+             + relh
+             + f'<details style="margin-top:8px"><summary class="mute">מה אומרות תוכנות החיזוי השונות</summary>{models_html(roll)}</details>'
+             + legend() + '</section>')
 
-    # ---- 10 days ----
-    dh = days_html(outlook_days, fc.get("days"), now)
+    # ---- TOMORROW, left column ----
+    tmr = T.segments(hours, day=1, now=now)
+    if tmr:
+        tday = now + timedelta(days=1)
+        rows_t = R.rest_of_day(loc["outlook"], now, 1)
+        tt = [h["temp"] for h in rows_t if h["temp"] is not None]
+        gg = [h["gust"] for h in rows_t if h.get("gust") is not None]
+        tline = (f"🌡 {min(tt):.0f}-{max(tt):.0f}°" + (f" · 💨 {R.wind_word(max(gg))}" if gg and max(gg) >= 20 else "")) if tt else ""
+        win_t = T.ride_windows(hours, 1, now)
+        C.append(f'<section class="card o3"><h2>📆 {R.day_label(tday, now)}</h2>'
+                 + (f'<p class="lead">{e(fc["tomorrow"])}</p>' if ai_fresh and fc.get("tomorrow") else "")
+                 + (f'<p class="sub" style="margin-bottom:8px">{e(tline)}</p>' if tline else "")
+                 + seg_rows(tmr, now)
+                 + (f'<div class="dayh">🚲 מתי לרכוב מחר</div>{ride_bar(win_t)}' if win_t else "")
+                 + '</section>')
+
+    # ---- DAYS AHEAD, full width ----
+    dh = days_html(outlook_days, fc.get("days"), now, loc["outlook"])
     if dh:
-        A.append(f'<section class="card o6"><h2>📅 תשקיף ל-10 ימים</h2>{dh}'
+        E.append(f'<section class="card o6"><h2>📅 הימים הבאים</h2>{dh}'
                  '<p class="mute" style="margin:6px 0 0">האחוז = הסיכוי ליום גשום. ככל שהיום רחוק יותר, התחזית פחות בטוחה.</p></section>')
-
     if bot_user:
-        C.append(f'<a class="card o7" style="display:block;text-decoration:none;color:inherit" href="https://t.me/{e(bot_user)}">'
+        E.append(f'<a class="card o7" style="display:block;text-decoration:none;color:inherit" href="https://t.me/{e(bot_user)}">'
                  '💬 <b>יש שאלה?</b> לשאול את החזאי בטלגרם ←</a>')
 
     # ---- expanders ----
@@ -388,8 +433,6 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + (f'<p class="sub">💡 {e(jl["wear_tip"])}</p>' if jl.get("wear_tip") else "") + "</details>")
     op = [f'<div class="place2"><b>{e(an["locations"][k]["name"])}</b><br>{e(T.now_sentence(an["locations"][k]["radar"], now))}</div>'
           for k in ("givatayim", "or_yehuda")]
-    if fc.get("others"):
-        op.append(f'<p class="sub">{e(fc["others"])}</p>')
     D.append(f'<details class="card"><summary>📍 גבעתיים ואור יהודה</summary>{"".join(op)}</details>')
 
     D.append("""<details class="card" id="radar"><summary>🛰 מפת גשם: שעתיים אחורה, שעתיים קדימה</summary>
@@ -406,6 +449,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              'החזאי משתמש בה כדי להבין מה מביא את הגשם.</p>'
              + (f'<h2 style="margin-top:14px">ההסבר המקצועי של החזאי</h2><p>{e(fc["tech"])}</p>' if fc.get("tech") else "")
              + "</details>")
+    D.append(f'<details class="card"><summary>📊 כמה צדקנו</summary>{scores_html(verify_data)}</details>')
     model_name = (fc_meta or {}).get("model") or config.AI_MODEL
     when = f"{_local(fc_meta['t']):%H:%M}" if fc_meta else "-"
     st_names = ", ".join(sorted({v["name"] for v in ((ims or {}).get("map") or {}).values()}))
@@ -482,6 +526,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
            '<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap" rel="stylesheet">'
            f'<title>חזאי AI של אביתר</title><style>{CSS}</style></head><body><main>{"".join(P)}'
            f'<div class="layout"><div class="col">{"".join(A)}</div><div class="col">{"".join(B)}</div>'
-           f'<div class="col">{"".join(C)}</div></div><div class="more">{"".join(D)}</div></main>{js}</body></html>')
+           f'<div class="col">{"".join(C)}</div></div><div class="ahead">{"".join(E)}</div>'
+           f'<div class="more">{"".join(D)}</div></main>{js}</body></html>')
     with open(path, "w", encoding="utf-8") as f:
         f.write(doc)

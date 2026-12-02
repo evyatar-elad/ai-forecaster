@@ -242,7 +242,7 @@ class Bot:
             st["ai_error"] = f"{now:%d/%m %H:%M}: {meta}"
 
     def setup_telegram(self):
-        ver = 3
+        ver = 4
         if not self.state.get("tg_user"):
             me = telegram.call("getMe")
             if me:
@@ -290,6 +290,10 @@ class Bot:
                                                     else "לא מופיעה בתחזיות ואין התראות (רק בדף, בהרחבה)"))
                 else:
                     telegram.send(st, f"התראות גשם למרכז ת\"א: {'פעילות' if on else 'כבויות'}")
+            elif c == "/more":
+                st["show_more"] = not st.get("show_more")
+                telegram.send(st, "גבעתיים ואור יהודה: " + ("מופיעות בתחזיות" if st["show_more"]
+                                                             else "לא מופיעות בתחזיות (רק בדף, בהרחבה)"))
             elif c == "/ai":
                 st["force_ai"] = True
                 telegram.send(st, "מכין ניתוח חדש, זה לוקח כדקה...", silent=True)
@@ -325,7 +329,9 @@ class Bot:
 
     def brief(self, now, kind):
         return messages.brief(self.an, self.fc, now, kind, ims=self.ims,
-                              show_jlm="jlm" in self.state.get("alert_regions", ["dan"]))
+                              show_jlm="jlm" in self.state.get("alert_regions", ["dan"]),
+                              show_more=bool(self.state.get("show_more")),
+                              ai_t=(self.state.get("ai_meta") or {}).get("t", 0))
 
     def step_briefs(self, now):
         st = self.state
@@ -342,9 +348,12 @@ class Bot:
         if self.radar:
             maps.radar_png(os.path.join(SITE, "radar.png"), self.radar)
             maps.nowcast_frames(self.radar, os.path.join(SITE, "nowcast"))
+        static = os.path.join(ROOT, "static")
+        if os.path.isdir(static):
+            shutil.copytree(static, SITE, dirs_exist_ok=True)
         page.build(os.path.join(SITE, "index.html"), self.an, self.fc, self.state.get("ai_meta"),
                    self.radar, now, self.status, outlook_days=self.outlook, ims=self.ims,
-                   bot_user=self.state.get("tg_user"))
+                   bot_user=self.state.get("tg_user"), verify_data=self.verify)
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
