@@ -19,7 +19,7 @@ from datetime import datetime
 
 import requests
 
-from . import ai, analysis, config, maps, messages, models, page, radar, telegram
+from . import ai, analysis, config, ims, maps, messages, models, page, radar, render, telegram
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -101,10 +101,11 @@ class Bot:
         self.radar = None
         self.an = None
         self.fc = load(os.path.join(DATA, "forecast.json"), None)
-        if self.fc and "blocks" not in self.fc:   # old format -> redo
+        if self.fc and "hours" not in self.fc:    # old format -> redo
             self.fc = None
         self.syn_text = self.state.get("syn_text")
         self.outlook = load(os.path.join(DATA, "outlook.json"), None)
+        self.ims = None
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
 
@@ -132,6 +133,24 @@ class Bot:
         self.outlook = models.fetch_outlook(self.s)
         self.state["outlook_t"] = int(time.time())
         save(os.path.join(DATA, "outlook.json"), self.outlook)
+
+    def step_ims(self, now):
+        if self.ims and time.time() - self.state.get("ims_t", 0) < 9 * 60:
+            return
+        self.state["ims_t"] = int(time.time())
+        try:
+            res = ims.run(self.s, os.path.join(DATA, "ims_stations.json"))
+        except Exception as ex:
+            res = {"ok": False, "error": f"{ex.__class__.__name__}: {ex}"[:300]}
+        self.ims = res if res.get("ok") or not self.ims else self.ims
+        self.state["ims"] = {"ok": res.get("ok"), "error": res.get("error"), "map": res.get("map"),
+                             "n_stations": res.get("n_stations"), "t": int(time.time())}
+        if res.get("ok"):
+            rec = {"t": res["t"]}
+            for k, o in res["obs"].items():
+                if o:
+                    rec[k] = [o.get("time"), o.get("rain10"), o.get("temp"), o.get("wind")]
+            append_log("ims", rec, now)
 
     def step_radar(self):
         try:
@@ -187,7 +206,7 @@ class Bot:
         rad_path = os.path.join(SITE, "radar.png")
         if self.radar:
             maps.radar_png(rad_path, self.radar)
-        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text)
+        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, ims_data=self.ims)
         fc, meta = ai.forecast(digest, [syn_path, rad_path], now.strftime("%A %d/%m/%Y %H:%M"),
                                usage_path=os.path.join(DATA, "ai_usage.json"))
         st = self.state
@@ -204,7 +223,11 @@ class Bot:
             st["ai_error"] = f"{now:%d/%m %H:%M}: {meta}"
 
     def setup_telegram(self):
-        ver = 2
+        ver = 3
+        if not self.state.get("tg_user"):
+            me = telegram.call("getMe")
+            if me:
+                self.state["tg_user"] = me.get("username")
         if self.state.get("tg_cmds") != ver:
             if telegram.call("setMyCommands", commands=[{"command": c, "description": d}
                                                         for c, d in messages.COMMANDS]):
@@ -222,7 +245,7 @@ class Bot:
                 if not self.an:
                     telegram.send(st, "רגע, אוסף נתונים (מכ\"ם ומודלים)... נסה שוב בעוד 2-3 דקות.")
                 else:
-                    telegram.send(st, messages.brief(self.an, self.fc, now, "now"))
+                    telegram.send(st, self.brief(now, "now"))
             elif c == "/alerts":
                 order = ["smart", "all", "off"]
                 cur = st.get("alert_mode", "smart")
@@ -235,15 +258,19 @@ class Bot:
                 if nxt <= now:
                     nxt = nxt.fromtimestamp(nxt.timestamp() + 86400, config.TZ)
                 st["quiet_until"] = int(nxt.timestamp())
-                telegram.send(st, f"בסדר, בלי התראות עד {nxt:%H:%M} {messages.day_name(nxt)}. "
+                telegram.send(st, f"בסדר, בלי התראות עד {nxt:%H:%M} {render.day_short(nxt)}. "
                                   "תחזית הבוקר תגיע כרגיל, בשקט.")
             elif c in ("/tlv", "/jlm"):
                 reg = "dan" if c == "/tlv" else "jlm"
                 regs = set(st.get("alert_regions", ["dan"]))
                 regs ^= {reg}
                 st["alert_regions"] = sorted(regs)
-                on = "פעילות" if reg in regs else "כבויות"
-                telegram.send(st, f"התראות גשם ל{config.REGIONS[reg]}: {on}")
+                on = reg in regs
+                if reg == "jlm":
+                    telegram.send(st, "ירושלים: " + ("מופיעה בתחזיות ויש התראות גשם" if on
+                                                    else "לא מופיעה בתחזיות ואין התראות (רק בדף, בהרחבה)"))
+                else:
+                    telegram.send(st, f"התראות גשם למרכז ת\"א: {'פעילות' if on else 'כבויות'}")
             elif c == "/ai":
                 st["force_ai"] = True
                 telegram.send(st, "מכין ניתוח חדש, זה לוקח כדקה...", silent=True)
@@ -266,28 +293,37 @@ class Bot:
             telegram.send(st, "עוד אין לי נתונים, נסה בעוד כמה דקות.")
             return
         telegram.call("sendChatAction", chat_id=st.get("tg_chat"), action="typing")
-        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text)
+        digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True, ims_data=self.ims)
+        # short memory: the last exchanges of the past 2 hours, for follow-up questions
+        hist = [h for h in st.get("qa_hist", []) if time.time() - h["t"] < 2 * 3600][-4:]
         reply = ai.answer(text, digest, self.fc, now.strftime("%A %d/%m/%Y %H:%M"),
-                          usage_path=os.path.join(DATA, "ai_usage.json"))
+                          usage_path=os.path.join(DATA, "ai_usage.json"), history=hist)
         st["qa_count"] += 1
+        hist.append({"t": int(time.time()), "q": text[:500], "a": reply[:800]})
+        st["qa_hist"] = hist[-4:]
         telegram.send(st, html.escape(reply))
+
+    def brief(self, now, kind):
+        return messages.brief(self.an, self.fc, now, kind, ims=self.ims,
+                              show_jlm="jlm" in self.state.get("alert_regions", ["dan"]))
 
     def step_briefs(self, now):
         st = self.state
         today = now.strftime("%Y-%m-%d")
         hm = now.hour * 60 + now.minute
         if (st.get("morning") != today and config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60):
-            if telegram.send(st, messages.brief(self.an, self.fc, now, "morning"), silent=True):
+            if telegram.send(st, self.brief(now, "morning"), silent=True):
                 st["morning"] = today
         if st.get("evening") != today and config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60:
-            if telegram.send(st, messages.brief(self.an, self.fc, now, "evening"), silent=True):
+            if telegram.send(st, self.brief(now, "evening"), silent=True):
                 st["evening"] = today
 
     def build_page(self, now):
         if self.radar:
             maps.radar_png(os.path.join(SITE, "radar.png"), self.radar)
         page.build(os.path.join(SITE, "index.html"), self.an, self.fc, self.state.get("ai_meta"),
-                   self.radar, now, self.status, outlook_days=self.outlook)
+                   self.radar, now, self.status, outlook_days=self.outlook, ims=self.ims,
+                   bot_user=self.state.get("tg_user"))
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
@@ -310,7 +346,8 @@ class Bot:
         if self.models is not None:
             self.models["outlook"] = self.outlook
         new_radar = self._safe("radar", self.step_radar)
-        an = self._safe("analysis", analysis.build, self.models, self.radar, now)
+        self._safe("ims", self.step_ims, now)
+        an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims)
         if an:
             self.an = an
         self._safe("commands", self.handle_commands, now)
@@ -352,7 +389,7 @@ def main():
             traceback.print_exc()
         if not args.no_git:
             try:
-                if time.time() - last_site > 9 * 60:
+                if time.time() - last_site > 6.5 * 60:
                     publish_site()
                     last_site = time.time()
                 if time.time() - last_data > 29 * 60 or time.time() + args.interval * 60 > end:

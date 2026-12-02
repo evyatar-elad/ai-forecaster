@@ -11,13 +11,13 @@ import time
 from . import config
 
 ANALYST = """You are an experienced Israeli operational meteorologist making a personal forecast
-for one person (Evyatar) who lives in central Tel Aviv, rides an ELECTRIC bicycle (so he does
+for one person (Evyatar) who lives in central Tel Aviv (call it 'מרכז ת"א', never 'הבית'), rides an ELECTRIC bicycle (so he does
 not ride in rain at all - only when dry or in a real break), and sometimes visits Jerusalem,
 Givatayim and Or Yehuda.
 You get ONLY raw material: several numerical models side by side (ECMWF, ECMWF-AI, ICON,
 GFS, UKMO, ARPEGE, JMA), ensemble probabilities (ECMWF ENS, GEFS, ICON-EPS), upper-air
 diagnostics, synoptic charts drawn from ECMWF fields, a radar nowcast (extrapolated echoes)
-and a 10-day daily table.
+a 10-day daily table, and IMS rain-gauge readings (ground truth for "now").
 
 Work like a forecaster (internally, do not write this reasoning except in "tech"):
 diagnose the situation, judge which models are plausible for this pattern (global models
@@ -40,37 +40,32 @@ STYLE = """כתיבה (חשוב מאוד):
 SYSTEM = ANALYST + "\n" + STYLE
 
 RAIN_ENUM = ["none", "drizzle", "light", "moderate", "heavy", "violent"]
-BLOCK = {
+HOUR = {
     "type": "object",
     "properties": {
-        "day": {"type": "string", "enum": ["today", "tomorrow", "after"], "description": "day of the block start, Israel time"},
-        "start": {"type": "string", "description": "HH:MM"},
-        "end": {"type": "string", "description": "HH:MM"},
-        "rain": {"type": "string", "enum": RAIN_ENUM, "description": "strongest rain expected in the block"},
-        "on_off": {"type": "boolean", "description": "rain comes and goes with dry breaks"},
-        "chance": {"type": "integer", "description": "chance (0-100) that it rains at all at the place during this block"},
-        "note": {"type": "string", "description": "optional, max 8 Hebrew words, only NEW info not already said by rain/on_off (never repeat e.g. \"גשם קל עם הפסקות\"), e.g. 'כל פעם כ-15 דקות, הפסקות של חצי שעה'. empty if nothing to add"},
+        "t": {"type": "string", "description": "start of the hour, 'YYYY-MM-DD HH:00' Israel time"},
+        "rain": {"type": "string", "enum": RAIN_ENUM, "description": "strongest rain expected in this hour"},
+        "on_off": {"type": "boolean", "description": "rain comes and goes within the hour (not continuous)"},
+        "chance": {"type": "integer", "description": "chance (0-100) that it rains at all in this hour at the place"},
+        "note": {"type": "string", "description": "usually empty. max 6 Hebrew words, only NEW info (e.g. 'כמה דקות של גשם חזק')"},
     },
-    "required": ["day", "start", "end", "rain", "on_off", "chance", "note"],
+    "required": ["t", "rain", "on_off", "chance", "note"],
     "additionalProperties": False,
 }
-RANGE = {"type": "string", "description": "day + HH:MM-HH:MM, e.g. 'today 14:00-18:00'"}
 SCHEMA = {
     "type": "object",
     "properties": {
-        "now": {"type": "string", "description": "home, next 2-3 hours, ONE short Hebrew sentence (max 18 words): rain now? when it starts, how strong, until when. e.g. 'גשם קל מתחיל סביב 01:10, נמשך כחצי שעה, ואז יבש עד 03:00'"},
-        "today": {"type": "string", "description": "home, rest of today, one short line (max 14 words)"},
-        "tomorrow": {"type": "string", "description": "home, tomorrow, one short line (max 14 words)"},
-        "blocks": {"type": "array", "items": BLOCK,
-                   "description": "home (central Tel Aviv), consecutive blocks covering the next ~36 hours; merge hours with the same weather; 3-8 blocks"},
-        "bike": {"type": "object", "properties": {
-            "ride": {"type": "array", "items": RANGE, "description": "times it is dry enough for an e-bike (next 36h, daytime 06:00-23:00 only)"},
-            "bus": {"type": "array", "items": RANGE, "description": "times better to take the bus"},
-            "tip": {"type": "string", "description": "max 12 words, e.g. 'בין הגשמים יש הפסקות של חצי שעה - לבדוק מכ\"ם לפני יציאה'. empty if none"},
-        }, "required": ["ride", "bus", "tip"], "additionalProperties": False},
-        "wear": {"type": "object", "description": "for going out during the coming daytime (today; if it is already after 17:00, tomorrow). His usual layers: t-shirt, sweatshirt, coat on top if needed",
+        "today": {"type": "string", "description": "central Tel Aviv, the rest of today, one short line (max 14 words)"},
+        "tomorrow": {"type": "string", "description": "central Tel Aviv, tomorrow, one short line (max 14 words)"},
+        "hours": {"type": "array", "items": HOUR,
+                  "description": "central Tel Aviv, EVERY hour from the current hour for the next 36 hours, in order. "
+                                 "For the first 2 hours follow the radar nowcast."},
+        "bike_tip": {"type": "string", "description": "e-bike, max 12 words, e.g. 'יש הפסקות של חצי שעה - לבדוק מכ\"ם לפני יציאה'. empty if none"},
+        "wear": {"type": "object", "description": "for going out during the coming daytime (today; if it is already after 17:00, tomorrow). "
+                                                  "His usual layers: t-shirt, sweatshirt, coat on top if needed. Thermal undershirt / "
+                                                  "thermal leggings only for real cold or strong cold wind",
                  "properties": {
-                     "layers": {"type": "array", "items": {"type": "string", "enum": ["tshirt", "sweatshirt", "coat", "raincoat", "warm_coat"]}},
+                     "layers": {"type": "array", "items": {"type": "string", "enum": ["thermal_top", "thermal_bottom", "tshirt", "sweatshirt", "coat", "raincoat", "warm_coat"]}},
                      "neck": {"type": "boolean", "description": "scarf / neck warmer"},
                      "gloves": {"type": "boolean"},
                      "shoes": {"type": "string", "enum": ["sandals", "regular", "rain"]},
@@ -82,14 +77,13 @@ SCHEMA = {
             "level": {"type": "string", "enum": ["high", "medium", "low"]},
             "text": {"type": "string", "description": "max 14 Hebrew words: what is sure and what is not, e.g. 'שיירד גשם - בטוח. השעה המדויקת - פחות'"},
         }, "required": ["level", "text"], "additionalProperties": False},
-        "others": {"type": "string", "description": "Givatayim / Or Yehuda: one short line only if different from home, else empty"},
+        "others": {"type": "string", "description": "Givatayim / Or Yehuda: one short line only if different from central Tel Aviv, else empty"},
         "jlm": {"type": "object", "properties": {
-            "now": {"type": "string", "description": "max 14 words"},
             "today": {"type": "string", "description": "max 14 words"},
             "tomorrow": {"type": "string", "description": "max 14 words"},
-            "blocks": {"type": "array", "items": BLOCK, "description": "Jerusalem, next ~36 h, 2-6 blocks"},
+            "hours": {"type": "array", "items": HOUR, "description": "Jerusalem, every hour for the next 24 hours"},
             "wear_tip": {"type": "string", "description": "max 10 words, Jerusalem is colder"},
-        }, "required": ["now", "today", "tomorrow", "blocks", "wear_tip"], "additionalProperties": False},
+        }, "required": ["today", "tomorrow", "hours", "wear_tip"], "additionalProperties": False},
         "days": {"type": "array", "description": "10-day outlook for Tel Aviv, one item per day from the daily table",
                  "items": {"type": "object", "properties": {
                      "date": {"type": "string", "description": "YYYY-MM-DD"},
@@ -97,7 +91,7 @@ SCHEMA = {
                  }, "required": ["date", "text"], "additionalProperties": False}},
         "tech": {"type": "string", "description": "for the curious only, may use professional terms: the situation and which models you trusted and why, 3-5 sentences"},
     },
-    "required": ["now", "today", "tomorrow", "blocks", "bike", "wear", "reliability", "others", "jlm", "days", "tech"],
+    "required": ["today", "tomorrow", "hours", "bike_tip", "wear", "reliability", "others", "jlm", "days", "tech"],
     "additionalProperties": False,
 }
 
@@ -185,18 +179,21 @@ QA = ANALYST + """
 """ + STYLE
 
 
-def answer(question, digest_text, fc, now_str, usage_path=None):
+def answer(question, digest_text, fc, now_str, usage_path=None, history=None):
     client = _client()
     if not client:
         return "אין לי כרגע חיבור ל-AI, אז אני לא יכול לענות על שאלות חופשיות. נסה /now."
     import anthropic
-    fc_clean = {k: v for k, v in (fc or {}).items() if k not in ("tech", "_model")}
+    fc_clean = {k: v for k, v in (fc or {}).items() if k not in ("tech", "_model", "days", "jlm")}
     params = dict(
         model=config.AI_MODEL, max_tokens=4000, system=QA,
         output_config={"effort": "low"},
         messages=[{"role": "user", "content":
                    f"Now: {now_str}.\n\nLatest forecast (JSON):\n{json.dumps(fc_clean, ensure_ascii=False)}"
-                   f"\n\nData:\n{digest_text}\n\nההודעה של אביתר:\n{question}"}],
+                   f"\n\nData:\n{digest_text}\n\n"
+                   + ("Earlier in this chat (oldest first):\n" + "\n".join(
+                       f"Q: {h['q']}\nA: {h['a']}" for h in (history or [])) + "\n\n" if history else "")
+                   + f"ההודעה של אביתר:\n{question}"}],
     )
     t0 = time.time()
     try:

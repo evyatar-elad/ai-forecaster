@@ -1,0 +1,215 @@
+"""ONE timeline per place, the single source of truth for every view
+(web page, Telegram, bike windows):
+  - hours covered by the radar nowcast (next ~2 h)  -> radar
+  - later hours                                      -> the AI forecaster's hour
+  - no AI for that hour                              -> model consensus
+Each hour: rain key, on/off, chance (None for radar), temps, source."""
+from datetime import datetime, timedelta
+
+from . import render as R
+from .analysis import _local
+
+
+def _hour_key(t):
+    return t.strftime("%Y-%m-%d %H:00")
+
+
+def _radar_segments(rad_steps, now, until):
+    """10-minute radar steps -> segments [start, end) with one rain key each."""
+    segs = []
+    pts = [(max(ts, now.timestamp()), r) for ts, r in rad_steps if ts < until.timestamp()]
+    for i, (ts, r) in enumerate(pts):
+        key = R.rate_key(r) if r >= 0.2 else "none"
+        nxt = pts[i + 1][0] if i + 1 < len(pts) else until.timestamp()
+        a = datetime.fromtimestamp(ts, now.tzinfo)
+        b = datetime.fromtimestamp(nxt, now.tzinfo)
+        if segs and segs[-1]["rain"] == key:
+            segs[-1]["end"] = b
+        else:
+            segs.append({"t": a, "end": b, "rain": key})
+    return segs
+
+
+def build(an, fc, now, loc="home", region="dan", n=36):
+    """-> rows [{t, end, src, rain, show, on_off, chance, note, temp, feels, gust, cloud}]
+    radar rows have exact minutes; later rows are whole hours."""
+    radar = an["locations"][loc].get("radar")
+    outlook = {h["t"][:13]: h for h in an["locations"][loc]["outlook"]}
+    ai_hours = {}
+    src_fc = fc.get("hours") if region == "dan" else (fc.get("jlm") or {}).get("hours")
+    for h in src_fc or []:
+        ai_hours[h["t"][:13]] = h
+    base = now.replace(minute=0, second=0, microsecond=0)
+    rows = []
+    first_hour = base
+    rl = (an.get("_radar_loc") or {}).get(loc)
+    if radar and rl:
+        now_pt = rl["past"][-1]
+        steps = [(now_pt["t"], now_pt["rate"] or 0)] + [(f["t"], f["rate"] or 0) for f in rl["future"]]
+        if radar.get("raining") and steps[0][1] < 0.2:      # the rain gauge says it rains
+            steps[0] = (steps[0][0], max(radar["rate"], 0.2))
+        horizon = datetime.fromtimestamp(radar["horizon"] + 600, now.tzinfo)
+        first_hour = (horizon - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        for sg in _radar_segments(steps, now, first_hour):
+            mo = outlook.get(sg["t"].strftime("%Y-%m-%dT%H"))
+            rows.append({"t": sg["t"], "end": sg["end"], "src": "radar", "rain": sg["rain"], "show": sg["rain"],
+                         "on_off": False, "chance": None, "note": "",
+                         "temp": mo and mo["temp"], "feels": mo and mo["feels"], "gust": mo and mo["gust"],
+                         "cloud": mo and mo["cloud"]})
+    for i in range(n):
+        t = base + timedelta(hours=i)
+        if t < first_hour:
+            continue
+        mo = outlook.get(t.strftime("%Y-%m-%dT%H"))
+        row = {"t": t, "end": t + timedelta(hours=1), "temp": mo and mo["temp"], "feels": mo and mo["feels"],
+               "gust": mo and mo["gust"], "cloud": mo and mo["cloud"], "note": ""}
+        if _hour_key(t)[:13] in ai_hours:
+            h = ai_hours[_hour_key(t)[:13]]
+            row.update(src="ai", rain=h["rain"], on_off=h["on_off"], chance=h["chance"], note=h.get("note", ""))
+        elif mo:
+            p = mo["p"]
+            row.update(src="model", rain="none" if p < 0.3 else R.rate_key(max(mo["mm"] or 0, 0.2)),
+                       on_off=0.3 <= p < 0.7, chance=round(p * 100))
+        else:
+            continue
+        # a rain key with a small chance reads as "probably dry"
+        row["show"] = "none" if (row["rain"] == "none" or (row["chance"] is not None and row["chance"] < 30)) else row["rain"]
+        rows.append(row)
+    return rows
+
+
+def ride_ok(h):
+    return h["show"] == "none" and (h["chance"] is None or h["chance"] < 35)
+
+
+def segments(hours, day=None, now=None):
+    """merge consecutive hours with the same look."""
+    out = []
+    for h in hours:
+        if day is not None and (h["t"].date() - now.date()).days != day:
+            continue
+        key = (h["show"], h["on_off"] if h["show"] != "none" else False,
+               h["src"] == "radar" and h["show"] != "none")
+        if out and out[-1]["key"] == key and out[-1]["end"] == h["t"]:
+            s = out[-1]
+            s["end"] = h["end"]
+            if h["chance"] is not None:
+                s["chance"] = max(s["chance"] or 0, h["chance"])
+            if h["note"] and h["note"] not in s["notes"]:
+                s["notes"].append(h["note"])
+        else:
+            out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2],
+                        "start": h["t"], "end": h["end"],
+                        "chance": h["chance"], "notes": [h["note"]] if h["note"] else []})
+    return out
+
+
+def ride_windows(hours, day, now, first=6, last=23):
+    """[(start, end, ok)] for one day, 06-23, from the hourly timeline."""
+    out = []
+    for h in hours:
+        if (h["t"].date() - now.date()).days != day or not first <= h["t"].hour < last:
+            continue
+        ok = ride_ok(h)
+        end = min(h["end"], h["t"].replace(hour=last, minute=0))
+        if out and out[-1][2] == ok and out[-1][1] == h["t"]:
+            out[-1] = (out[-1][0], end, ok)
+        else:
+            out.append((h["t"], end, ok))
+    if day == 0 and out:   # today: start from now, not from the top of the hour
+        s, e, ok = out[0]
+        out[0] = (max(s, now), e, ok)
+    return out
+
+
+def seg_text(s):
+    if s["show"] == "none":
+        return "יבש" if s["chance"] is None or s["chance"] < 15 else "כנראה יבש"
+    return R.rain_phrase(s["show"], s["on_off"])
+
+
+def chance_text(chance):
+    if chance is None:
+        return ""
+    return f"{R.chance_word(chance)} {chance}%"
+
+
+def now_sentence(rad, now):
+    """the headline sentence from the radar (next 2 hours)."""
+    if not rad:
+        return "אין כרגע נתוני מכ\"ם"
+    hz = _local(rad["horizon"]) if rad.get("horizon") else None
+    if rad["raining"]:
+        w = R.RAIN[R.rate_key(max(rad["rate"], 0.2))][0]
+        if rad["stop"]:
+            if rad["stop"] - now.timestamp() < 12 * 60:
+                end = "צפוי להיפסק בדקות הקרובות"
+            elif rad.get("stop_early"):
+                end = f"צפוי להיפסק בין {_local(rad['stop_early']):%H:%M} ל-{_local(rad['stop']):%H:%M}"
+            else:
+                end = f"צפוי להיפסק סביב {_local(rad['stop']):%H:%M}"
+        elif rad.get("stop_model"):
+            end = f"כנראה ימשיך עד סביב {rad['stop_model'][11:16]}"
+        else:
+            end = f"ימשיך לפחות עד {hz:%H:%M}" if hz else "ימשיך לפחות שעתיים"
+        return f"יורד עכשיו {w}. {end}"
+    if rad["start"]:
+        w = R.RAIN[R.rate_key(max(rad["peak"], 0.2))][0]
+        mins = round((rad["start"] - now.timestamp()) / 300) * 5
+        when = f"בעוד כ-{max(5, mins)} דק' ({_local(rad['start']):%H:%M})" if mins <= 60 else f"סביב {_local(rad['start']):%H:%M}"
+        if rad["stop"]:
+            tail = f", עד סביב {_local(rad['stop']):%H:%M}"
+        elif rad.get("stop_model"):
+            tail = f", כנראה עד סביב {rad['stop_model'][11:16]}"
+        else:
+            tail = ""
+        return f"{w} צפוי להתחיל {when}{tail}"
+    return f"יבש לפחות עד {hz:%H:%M}" if hz else "יבש בשעתיים הקרובות"
+
+
+def next_change(hours, now):
+    """what happens after the radar's 2 hours, relative to how they end."""
+    radar = [h for h in hours if h["src"] == "radar"]
+    rest = [h for h in hours if h["src"] != "radar"]
+    if not rest:
+        return ""
+    wet_end = (radar[-1]["show"] != "none") if radar else (rest[0]["show"] != "none")
+    for i, h in enumerate(rest):
+        lab = R.day_label(h["t"], now).split(" · ")[0]
+        if not wet_end and h["show"] != "none":
+            run = [x for x in rest[i:i + 6] if x["show"] == h["show"]]
+            ch = max(x["chance"] or 0 for x in run)
+            return f"הגשם הבא: {lab} {h['t']:%H}:00, {R.rain_phrase(h['show'], h['on_off'])} ({chance_text(ch)})"
+        if wet_end and h["show"] == "none":
+            return f"הגשם צפוי להיגמר: {lab} בערך ב-{h['t']:%H}:00"
+    return "בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
+
+
+def gauge_text(obs, station):
+    if not obs or not station or obs.get("rain10") is None:
+        return ""
+    r = obs["rain10"]
+    when = (obs.get("time") or "")[11:16]
+    what = f"ירדו {r:.1f} מ\"מ ב-10 דקות" if r >= 0.1 else "לא ירד גשם ב-10 הדקות האחרונות"
+    return f"בתחנה של השירות המטאורולוגי ({station['name']}, {station['km']:.0f} ק\"מ, {when}): {what}"
+
+
+def now_temp(hours):
+    if not hours or hours[0]["temp"] is None:
+        return ""
+    h = hours[0]
+    s = f"{h['temp']:.0f}° · מרגיש {h['feels']:.0f}°"
+    if h.get("gust") and h["gust"] >= 35:
+        s += f" · 💨 רוח עד {h['gust']:.0f} קמ\"ש"
+    return s
+
+
+def fmt_window(a, b):
+    return f"{a:%H:%M}-{'24:00' if b.hour == 0 and b.minute == 0 else f'{b:%H:%M}'}"
+
+
+def windows_text(win):
+    ok = [fmt_window(a, b) for a, b, k in win if k]
+    no = [fmt_window(a, b) for a, b, k in win if not k]
+    return ok, no
+

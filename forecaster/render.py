@@ -2,7 +2,7 @@
 words, clothing, day labels. Also a rule-based forecast in the same structure
 as the AI one, used when the AI is unavailable."""
 import math
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from . import config
 
@@ -19,6 +19,7 @@ ORDER = ["none", "drizzle", "light", "moderate", "heavy", "violent"]
 RATE_KEYS = [(0.2, "drizzle"), (0.7, "light"), (2.5, "moderate"), (8.0, "heavy"), (25.0, "violent")]
 
 WEAR = {
+    "thermal_top": ("🎽", "גופיה תרמית"), "thermal_bottom": ("🩲", "גטקס תרמי"),
     "tshirt": ("👕", "חולצה קצרה"), "sweatshirt": ("👚", "סווטשירט"), "coat": ("🧥", "מעיל"),
     "raincoat": ("🧥", "מעיל גשם"), "warm_coat": ("🧥", "מעיל חורף"),
 }
@@ -128,9 +129,14 @@ def daily_icon(r):
 
 
 def wear_rules(feels_min, rain_p, gust):
-    layers = ["tshirt"]
     if feels_min is None:
         feels_min = 18
+    layers = []
+    if feels_min < 6 or (feels_min < 9 and gust >= 40):
+        layers += ["thermal_top", "thermal_bottom"]
+    elif feels_min < 9:
+        layers.append("thermal_top")
+    layers.append("tshirt")
     if feels_min < 21:
         layers.append("sweatshirt")
     if feels_min < 9:
@@ -146,54 +152,18 @@ def wear_rules(feels_min, rain_p, gust):
 
 
 def rule_forecast(an, now):
-    """Same structure as the AI forecast (subset), from models + radar only."""
-    def blocks_for(outlook):
-        out, cur = [], None
-        for h in outlook[:36]:
-            t = datetime.fromisoformat(h["t"])
-            p = h["p"]
-            key = "none" if p < 0.3 else rate_key(max(h["mm"] or 0, 0.2))
-            on_off = 0.3 <= p < 0.7
-            d = (t.date() - now.date()).days
-            dk = "today" if d <= 0 else ("tomorrow" if d == 1 else "after")
-            if cur and cur["rain"] == key and cur["day"] == dk:
-                cur["end"] = f"{(t + timedelta(hours=1)):%H:%M}"
-                cur["chance"] = max(cur["chance"], round(p * 100))
-                cur["on_off"] = cur["on_off"] or on_off
-            else:
-                cur = {"day": dk, "start": f"{t:%H:%M}", "end": f"{(t + timedelta(hours=1)):%H:%M}",
-                       "rain": key, "on_off": on_off, "chance": round(p * 100), "note": ""}
-                out.append(cur)
-        return out[:8]
-
-    home = an["regions"]["dan"]["outlook"]
-    ride, bus = [], []
-    for h in home[:36]:
-        t = datetime.fromisoformat(h["t"])
-        if not 6 <= t.hour <= 22:
-            continue
-        d = (t.date() - now.date()).days
-        dk = "today" if d <= 0 else ("tomorrow" if d == 1 else "after")
-        lst = ride if h["p"] < 0.3 else bus
-        if lst and lst[-1][0] == dk and lst[-1][2] == t.hour:
-            lst[-1] = (dk, lst[-1][1], t.hour + 1)
-        else:
-            lst.append((dk, t.hour, t.hour + 1))
-    fmt = lambda xs: [f"{dk} {a:02d}:00-{b % 24:02d}:00" for dk, a, b in xs]
+    """Fallback when the AI is unavailable: the timeline uses the models for
+    every hour; only the clothing comes from simple rules."""
+    home = an["locations"]["home"]["outlook"]
     nxt = home[:14]
     feels = [h["feels"] for h in nxt if h["feels"] is not None]
     pmax = max((h["p"] for h in nxt), default=0)
     gust = max((h["gust"] or 0 for h in nxt), default=0)
-    return {
-        "now": "", "today": "", "tomorrow": "",
-        "blocks": blocks_for(home),
-        "bike": {"ride": fmt(ride), "bus": fmt(bus), "tip": ""},
-        "wear": wear_rules(min(feels) if feels else None, pmax, gust),
-        "reliability": None, "others": "",
-        "jlm": {"now": "", "today": "", "tomorrow": "", "blocks": blocks_for(an["regions"]["jlm"]["outlook"]),
-                "wear_tip": ""},
-        "days": [], "tech": "", "_rules": True,
-    }
+    return {"today": "", "tomorrow": "", "hours": [], "bike_tip": "",
+            "wear": wear_rules(min(feels) if feels else None, pmax, gust),
+            "reliability": None, "others": "",
+            "jlm": {"today": "", "tomorrow": "", "hours": [], "wear_tip": ""},
+            "days": [], "tech": "", "_rules": True}
 
 
 def temps_line(outlook, hours=14):

@@ -43,32 +43,40 @@ def hourly_outlook(hours, now):
     return out
 
 
-def radar_now(loc_radar, outlook=None):
-    """Radar view of one point: raining now? when does rain start / end, how strong.
-    Beyond the 2-hour radar horizon, the end is estimated from the models."""
+def radar_now(loc_radar, outlook=None, obs=None):
+    """Radar view of one point for the next 2 hours: raining now? when does rain
+    start / stop, how strong. Conservative on "stops": the point AND everything
+    within 3 km must be dry for 30 minutes. obs = nearest IMS gauge (ground truth).
+    Beyond the 2-hour radar horizon the end comes from the models."""
     past, fut = loc_radar["past"], loc_radar["future"]
     now_rate = past[-1]["rate"] or 0.0
     near_now = past[-1]["near"] or 0.0
-    raining = now_rate >= 0.2
-    rates = [(f["t"], f["rate"] or 0) for f in fut]
-    start = stop = None
+    gauge = (obs or {}).get("rain10")
+    gauge_wet = gauge is not None and gauge >= 0.1
+    raining = now_rate >= 0.2 or gauge_wet
+    if gauge_wet:            # mm in 10 min -> mm/h, radar may underestimate
+        now_rate = max(now_rate, gauge * 6)
+    pts = [(f["t"], f["rate"] or 0, f["near"] or 0) for f in fut]
+    start = stop_early = stop = None
     i0 = 0
     if not raining:
-        for i, (t, r) in enumerate(rates):
-            if r >= 0.2:
+        for i, (t, r, _n) in enumerate(pts):
+            nxt = pts[i + 1][1] if i + 1 < len(pts) else 0
+            if r >= 1.0 or (r >= 0.2 and nxt >= 0.2):
                 start, i0 = t, i
                 break
     if raining or start:
-        for i in range(i0, len(rates)):
-            if all(r < 0.2 for _, r in rates[i:i + 3]):
-                stop = rates[i][0]
+        for i in range(i0, len(pts)):
+            if stop_early is None and all(r < 0.2 for _, r, _n in pts[i:i + 3]) and i + 3 <= len(pts):
+                stop_early = pts[i][0]
+            if all(r < 0.2 and n < 0.5 for _, r, n in pts[i:i + 3]) and i + 3 <= len(pts):
+                stop = pts[i][0]
                 break
-    seg = [r for t, r in rates[i0:] if not stop or t < stop] if (raining or start) else []
-    peak = max([now_rate if raining else 0] + seg) if (raining or start) else 0.0
+    wet = [r for t, r, _n in pts[i0:] if not stop or t < stop] if (raining or start) else []
+    peak = max([now_rate if raining else 0] + wet) if (raining or start) else 0.0
     stop_model = None
+    horizon = fut[-1]["t"] if fut else 0
     if (raining or start) and not stop and outlook:
-        # radar sees only 2 h ahead: first 2 dry-ish model hours after that
-        horizon = fut[-1]["t"] if fut else 0
         for j in range(len(outlook) - 1):
             tj = datetime.fromisoformat(outlook[j]["t"]).replace(tzinfo=config.TZ).timestamp()
             if tj < horizon:
@@ -76,16 +84,10 @@ def radar_now(loc_radar, outlook=None):
             if outlook[j]["p"] < 0.35 and outlook[j + 1]["p"] < 0.35:
                 stop_model = outlook[j]["t"]
                 break
-    last_rain = None
-    for p in reversed(past):
-        if (p["rate"] or 0) >= 0.2:
-            last_rain = p["t"]
-            break
-    return {"raining": raining, "rate": now_rate, "near": near_now,
-            "cls": rain_class(now_rate)[1], "start": start, "stop": stop,
-            "stop_model": stop_model, "last_rain": last_rain,
-            "peak": round(peak, 1), "peak_cls": rain_class(max(peak, 0.2))[1] if peak else "",
-            "nearest_km": loc_radar.get("nearest_km")}
+    return {"raining": raining, "rate": round(now_rate, 1), "near": near_now, "gauge": gauge,
+            "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
+            "stop_model": stop_model, "horizon": horizon,
+            "peak": round(peak, 1), "nearest_km": loc_radar.get("nearest_km")}
 
 
 def episodes(outlook, hours=48):
@@ -176,23 +178,25 @@ def region_rollup(outlooks, region):
     return out
 
 
-def build(models_data, radar_data, now=None):
+def build(models_data, radar_data, now=None, ims_data=None):
     now = now or datetime.now(config.TZ)
     res = {"generated": int(now.timestamp()), "locations": {}, "regions": {}}
     outlooks = {}
     for k, (name, *_rest) in config.LOCATIONS.items():
         ol = hourly_outlook(models_data["hours"][k], now) if models_data else []
         outlooks[k] = ol
-        rn = radar_now(radar_data["locations"][k], ol) if radar_data else None
-        res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn,
+        obs = ((ims_data or {}).get("obs") or {}).get(k)
+        rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
+        res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs,
                                "outlook": ol[:48], "advice": advice(ol, rn)}
+    res["_radar_loc"] = radar_data["locations"] if radar_data else {}
     for reg in config.REGIONS:
         roll = region_rollup(outlooks, reg) if models_data else []
         res["regions"][reg] = {"name": config.REGIONS[reg], "outlook": roll[:72]}
     return res
 
 
-def ai_digest(an, models_data, radar_data, synoptic_text):
+def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=None):
     """Compact text table for the AI: hourly next 24 h, 3-hourly to 72 h."""
     lines = []
     up = models_data["upper"]
@@ -201,12 +205,12 @@ def ai_digest(an, models_data, radar_data, synoptic_text):
         lines.append("time | P(rain>=0.2mm/h) | P(>=4mm/h) | median wet mm/h | models mm/h "
                      "| T | feels | wind | gust | cloud%")
         for i, h in enumerate(an["regions"][reg]["outlook"]):
-            if i >= 24 and i % 3:
+            if i >= 24 and i % 3 or (short and i >= 30):
                 continue
             mods = " ".join(f"{m}:{v}" for m, v in h["models"].items())
             lines.append(f"{h['t'][5:16]} | {h['p']:.2f} | {h['p_heavy'] or 0:.2f} | {h['mm']} | {mods} "
                          f"| {h['temp']} | {h['feels']} | {h['wind']} | {h['gust']} | {h['cloud']}")
-    if not up:
+    if not up or short:
         up = {"dan": {"time": []}, "sst": {"time": [], "sea_surface_temperature": []}}
     lines.append("\n## Upper air over Tel Aviv (ECMWF), 3-hourly; SST off Tel Aviv")
     lines.append("time | T850 | T500 | Z500 m | MSLP | wind850 dir/speed | wind500 dir/speed | SST | SST-T850")
@@ -222,7 +226,8 @@ def ai_digest(an, models_data, radar_data, synoptic_text):
         lines.append(f"{t[5:16]} | {t850} | {d['temperature_500hPa'][i]} | {d['geopotential_height_500hPa'][i]} "
                      f"| {d['pressure_msl'][i]} | {d['wind_direction_850hPa'][i]}/{d['wind_speed_850hPa'][i]} "
                      f"| {d['wind_direction_500hPa'][i]}/{d['wind_speed_500hPa'][i]} | {s} | {diff}")
-    lines.append("\n## Synoptic (ECMWF grid)\n" + (synoptic_text or "n/a"))
+    if not short:
+        lines.append("\n## Synoptic (ECMWF grid)\n" + (synoptic_text or "n/a"))
     ol = models_data.get("outlook") or []
     if ol:
         lines.append("\n## 10-day daily table, Tel Aviv (median of ECMWF/GFS/ICON; P = ensemble chance of >=1 mm)")
@@ -238,6 +243,11 @@ def ai_digest(an, models_data, radar_data, synoptic_text):
                      f"{m['from_deg']} deg at {m['speed_kmh']} km/h")
         for k, loc in an["locations"].items():
             r = loc["radar"]
+            ob = loc.get("obs")
+            st = ((ims_data or {}).get("map") or {}).get(k)
+            if ob and st:
+                lines.append(f"- {k}: IMS rain gauge '{st['name']}' ({st['km']} km away) at {ob['time']}: "
+                             f"rain last 10 min {ob['rain10']} mm, temp {ob['temp']}, wind {ob['wind']} m/s")
             fut = radar_data["locations"][k]["future"]
             seq = " ".join(f"{(f['rate'] or 0):.1f}" for f in fut)
             lines.append(f"- {k}: now {r['rate']} mm/h (max within 3 km {r['near']}), nearest rain "

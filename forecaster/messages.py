@@ -2,7 +2,9 @@
 Short, scannable, same vocabulary as the web page (render.py)."""
 import html
 
-from . import config, render as R
+from datetime import timedelta
+
+from . import config, render as R, timeline as T
 from .analysis import _local
 
 PAGE = "https://evyatar-elad.github.io/ai-forecaster/"
@@ -13,8 +15,8 @@ COMMANDS = [  # shown in Telegram's "/" menu
     ("now", "מה קורה עכשיו ובשעות הקרובות"),
     ("alerts", "סוג ההתראות: חכמות / כל גשם / כבויות"),
     ("quiet", "בלי התראות עד מחר בבוקר"),
-    ("tlv", "התראות לבית (תל אביב): הפעלה/כיבוי"),
-    ("jlm", "התראות לירושלים: הפעלה/כיבוי"),
+    ("tlv", "התראות גשם למרכז ת\"א: הפעלה/כיבוי"),
+    ("jlm", "ירושלים בתחזיות ובהתראות: הפעלה/כיבוי"),
     ("ai", "ניתוח חדש עכשיו"),
     ("help", "עזרה"),
 ]
@@ -23,13 +25,14 @@ HELP = """שלום! אני החזאי של אביתר 🌦
 <b>מה אני שולח</b>
 ☀️ 06:30 - תחזית להיום (בלי צליל)
 🌙 20:30 - תחזית למחר (בלי צליל)
-🌧 התראה כשגשם מתקרב לבית (ראו /alerts)
+🌧 התראה כשגשם מתקרב למרכז ת"א (ראו /alerts)
 
 <b>פקודות</b> - גם בכפתור התפריט ליד שורת הכתיבה
 /now - מה קורה עכשיו
 /alerts - סוג ההתראות
 /quiet - שקט עד הבוקר
-/tlv, /jlm - התראות לבית / לירושלים
+/tlv - התראות למרכז ת"א
+/jlm - ירושלים בתחזיות ובהתראות
 /ai - ניתוח חדש עכשיו
 
 <b>אפשר לכתוב לי חופשי</b>, למשל:
@@ -49,120 +52,83 @@ def _hm(iso):
     return iso[11:16]
 
 
-def radar_line(r):
-    """one plain sentence from the radar view of a point (next 2 hours)."""
-    if not r:
-        return ""
-    if r["raining"]:
-        w = R.RAIN[R.rate_key(max(r["rate"], 0.2))][0]
-        if r["stop"]:
-            end = f", ייפסק בערך ב-{_local(r['stop']):%H:%M}"
-        elif r.get("stop_model"):
-            end = f", כנראה עד בערך {_hm(r['stop_model'])}"
-        else:
-            end = ", לפחות בשעתיים הקרובות"
-        return f"יורד עכשיו {w}{end}"
-    if r["start"]:
-        w = R.RAIN[R.rate_key(max(r["peak"], 0.2))][0]
-        end = (f", עד בערך {_local(r['stop']):%H:%M}" if r["stop"]
-               else (f", כנראה עד {_hm(r['stop_model'])}" if r.get("stop_model") else ""))
-        return f"{w} מתחיל סביב {_local(r['start']):%H:%M}{end}"
-    return "יבש בשעתיים הקרובות"
+def seg_line(sg, now):
+    icon = R.RAIN[sg["show"]][1] if sg["show"] != "none" else R.RAIN["none"][1]
+    a = "עכשיו" if sg["start"] <= now else f"{sg['start']:%H:%M}"
+    b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
+    extra = " · 📡 מכ\"ם" if sg["radar"] and sg["show"] != "none" else (
+        f" · {T.chance_text(sg['chance'])}" if sg["show"] != "none" and sg["chance"] is not None else "")
+    note = f"\n      <i>{e(' · '.join(sg['notes']))}</i>" if sg["notes"] else ""
+    return f"<code>{a}-{b}</code> {icon} {e(T.seg_text(sg))}{extra}{note}"
 
 
-def block_line(b):
-    icon = R.RAIN.get(b["rain"], R.RAIN["none"])[1]
-    if b["rain"] == "none":
-        txt = "יבש"
-        chance = ""
-    else:
-        txt = R.rain_phrase(b["rain"], b.get("on_off"))
-        chance = f" · {R.chance_word(b['chance'])} ({b['chance']}%)"
-    note = f"\n      <i>{e(b['note'])}</i>" if b.get("note") else ""
-    return f"<code>{e(b['start'])}-{e(b['end'])}</code> {icon} {e(txt)}{chance}{note}"
-
-
-def blocks_section(blocks, now, days):
-    out = []
-    cur = None
-    for b in blocks:
-        if b.get("day") not in days:
-            continue
-        if b["day"] != cur:
-            cur = b["day"]
-            out.append(f"\n<b>{R.day_label(R.block_day(b, now), now)}</b>")
-        out.append(block_line(b))
-    return out
-
-
-def _ranges(lst, want):
-    """['today 06:00-07:00','today 14:00-18:00','tomorrow 13:00-20:00'] ->
-    'היום 06:00-07:00, 14:00-18:00 · מחר 13:00-20:00'"""
-    by = {}
-    for x in lst:
-        p = x.split()
-        if len(p) == 2 and p[0] in want:
-            by.setdefault(p[0], []).append(p[1])
-    lab = {"today": "היום", "tomorrow": "מחר", "after": "מחרתיים"}
-    return " · ".join(f"{lab[d]} {', '.join(v[:4])}" for d, v in by.items())
-
-
-def brief(an, fc, now, kind="morning"):
-    """kind: morning | evening | now"""
+def brief(an, fc, now, kind="morning", ims=None, show_jlm=False):
+    """kind: morning | evening | now. Everything comes from timeline.build."""
     fc = fc or R.rule_forecast(an, now)
-    home = an["locations"]["home"]
-    out = [f"<b>🌦 החזאי של אביתר · {R.day_short(now)} {now:%H:%M}</b>"]
-    if kind != "evening":
-        out.append(f"🏠 <b>בבית:</b> {e(radar_line(home.get('radar')))}")
+    hours = T.build(an, fc, now)
+    loc = an["locations"]["home"]
+    out = [f"<b>🌦 מרכז ת\"א · {R.day_short(now)} {now:%H:%M}</b>"]
     if fc.get("_rules"):
         out.append("<i>(בלי ניתוח AI כרגע - לפי המודלים והמכ\"ם)</i>")
-    days = {"morning": ("today", "tomorrow"), "now": ("today", "tomorrow"), "evening": ("tomorrow",)}[kind]
-    summary = fc.get("tomorrow") if kind == "evening" else fc.get("today")
-    if summary:
-        out.append(f"📋 {e(summary)}")
-    blocks = fc.get("blocks", [])
-    if kind == "morning":
-        blocks = [b for b in blocks if b.get("day") == "today"] or blocks[:4]
-    elif kind == "now":
-        blocks = blocks[:4]
-    out += blocks_section(blocks, now, days)
+    if kind != "evening":
+        out.append(f"📡 <b>עכשיו:</b> {e(T.now_sentence(loc.get('radar'), now))}")
+        g = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))
+        if g:
+            out.append(f"🌧 {e(g)}")
+        nc = T.next_change(hours, now)
+        if nc:
+            out.append(f"⏭ {e(nc)}")
+    if kind == "morning" and fc.get("today"):
+        out.append(f"📋 {e(fc['today'])}")
+    if kind == "evening" and fc.get("tomorrow"):
+        out.append(f"📋 <b>מחר:</b> {e(fc['tomorrow'])}")
     out.append(LINE)
-    bike = fc.get("bike") or {}
-    want = ("tomorrow",) if kind == "evening" else ("today", "tomorrow")
-    ride = _ranges(bike.get("ride", []), want)
-    bus = _ranges(bike.get("bus", []), want)
-    out.append(f"🚲 <b>לרכוב:</b> {e(ride) if ride else 'אין זמן יבש'}")
-    if bus:
-        out.append(f"🚌 <b>אוטובוס:</b> {e(bus)}")
-    if bike.get("tip"):
-        out.append(f"💡 {e(bike['tip'])}")
+    if kind == "evening":
+        segs = T.segments(hours, day=1, now=now)
+        out.append(f"<b>{R.day_label(now + timedelta(days=1), now)}</b>")
+    else:
+        segs = T.segments([h for h in hours if h["t"] < now + timedelta(hours=6 if kind == "now" else 14)])
+        out.append("<b>השעות הקרובות</b>")
+    out += [seg_line(sg, now) for sg in segs[:9]]
+    out.append(LINE)
+    day = 1 if kind == "evening" else 0
+    ok, no = T.windows_text(T.ride_windows(hours, day, now))
+    lab = "מחר " if day else ""
+    out.append(f"🚲 <b>לרכוב{(' ' + lab.strip()) if lab else ''}:</b> {', '.join(ok) if ok else 'אין זמן יבש'}")
+    if no:
+        out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
+    if fc.get("bike_tip"):
+        out.append(f"💡 {e(fc['bike_tip'])}")
     if kind != "now":
         items = R.wear_items(fc.get("wear") or {})
         out.append(" · ".join(f"{i} {e(t)}" for i, t in items))
         if (fc.get("wear") or {}).get("tip"):
             out.append(f"💡 {e(fc['wear']['tip'])}")
-    tl = R.temps_line(an["regions"]["dan"]["outlook"][12:30] if kind == "evening"
-                      else an["regions"]["dan"]["outlook"])
+    tl = R.temps_line(loc["outlook"][24 - now.hour + 6: 24 - now.hour + 22] if kind == "evening" else loc["outlook"])
     if tl:
         out.append(tl)
     rel = fc.get("reliability")
-    if rel:
+    if rel and kind != "now":
         dots, word = R.REL[rel["level"]]
         out.append(f"🎯 אמינות {word} {dots} - {e(rel['text'])}")
     if fc.get("others") and kind != "evening":
         out.append(f"📍 {e(fc['others'])}")
-    jlm = fc.get("jlm") or {}
-    jl = jlm.get("tomorrow") if kind == "evening" else jlm.get("today")
-    if jl:
+    if show_jlm:
+        jlm = fc.get("jlm") or {}
+        jl = jlm.get("tomorrow") if kind == "evening" else jlm.get("today")
+        jr = an["locations"]["givat_shaul"].get("radar")
         out.append(LINE)
-        out.append(f"⛰ <b>ירושלים:</b> {e(jl)}")
+        if kind != "evening" and jr:
+            out.append(f"⛰ <b>ירושלים עכשיו:</b> {e(T.now_sentence(jr, now))}")
+        if jl:
+            out.append(f"⛰ <b>ירושלים{' מחר' if kind == 'evening' else ''}:</b> {e(jl)}")
     out.append(f'\n<a href="{PAGE}">📱 הדף המלא</a>')
     return "\n".join(out)
 
 
 # ---------- alerts ----------
 ALERT_POINTS = {"dan": ["home"], "jlm": ["givat_shaul", "katamon"]}
-ALERT_NAME = {"dan": "בבית", "jlm": "בירושלים"}
+ALERT_NAME = {"dan": "במרכז ת\"א", "jlm": "בירושלים"}
 
 
 def _starts(fut, lookahead_min):
