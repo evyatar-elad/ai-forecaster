@@ -208,15 +208,16 @@ def next_change(hours, now, rad=None):
         return ""
     wet_end = (radar[-1]["show"] != "none") if radar else (rest[0]["show"] != "none")
     for i, h in enumerate(rest):
-        lab = R.day_label(h["t"], now).split(" · ")[0]
+        dd = (h["t"].date() - now.date()).days
+        lab = "" if dd == 0 else ("מחר " if dd == 1 else R.day_label(h["t"], now).split(" · ")[0] + " ")
         if not wet_end and h["show"] != "none":
             run = [x for x in rest[i:i + 6] if x["show"] == h["show"]]
             ch = max(x["chance"] or 0 for x in run)
             unseen = (i == 0 and rad and (rad.get("nearest_km") or 99) > 30)
-            return (f"אחר כך, לפי התחזית: {R.rain_phrase(h['show'], h['on_off'])} מ-{lab} {h['t']:%H}:00, "
+            return (f"אחר כך, לפי התחזית: {R.rain_phrase(h['show'], h['on_off'])} {lab}מ-{h['t']:%H}:00, "
                     f"{chance_text(ch)}" + (". המכ\"ם עוד לא רואה את הגשם הזה" if unseen else ""))
         if wet_end and h["show"] == "none":
-            return f"אחר כך, לפי התחזית: הגשם צפוי להיגמר {lab} בערך ב-{h['t']:%H}:00"
+            return f"אחר כך, לפי התחזית: הגשם צפוי להיגמר {lab}בערך ב-{h['t']:%H}:00"
     return "אחר כך, לפי התחזית: בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
 
 
