@@ -64,3 +64,7 @@
 {"t":1796200200,"home":[0.42,3.65],"givatayim":[0.0,0.75],"or_yehuda":[0.0,0.86],"givat_shaul":[0.0,0.0],"katamon":[0.0,0.0]}
 {"t":1796200800,"home":[1.0,6.48],"givatayim":[0.86,1.0],"or_yehuda":[0.0,2.05],"givat_shaul":[0.0,0.0],"katamon":[0.0,0.0]}
 {"t":1796201400,"home":[0.65,6.48],"givatayim":[0.42,6.48],"or_yehuda":[0.0,0.86],"givat_shaul":[0.0,0.0],"katamon":[0.0,0.0]}
+{"t":1796202000,"home":[4.21,11.53],"givatayim":[1.33,4.21],"or_yehuda":[0.42,3.65],"givat_shaul":[0.0,0.86],"katamon":[0.0,0.65]}
+{"t":1796202600,"home":[4.86,6.48],"givatayim":[1.0,6.48],"or_yehuda":[0.75,1.0],"givat_shaul":[0.32,1.33],"katamon":[0.42,0.65]}
+{"t":1796203200,"home":[1.0,6.48],"givatayim":[1.0,6.48],"or_yehuda":[0.0,1.0],"givat_shaul":[1.0,1.33],"katamon":[0.86,1.0]}
+{"t":1796203800,"home":[1.0,6.48],"givatayim":[1.0,6.48],"or_yehuda":[1.0,1.0],"givat_shaul":[0.86,2.05],"katamon":[0.86,1.0]}
