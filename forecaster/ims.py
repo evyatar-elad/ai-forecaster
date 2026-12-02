@@ -19,7 +19,7 @@ def _token():
     """tolerate common paste mistakes: spaces, quotes, an 'ApiToken ' prefix."""
     t = os.environ.get("IMS_TOKEN", "").strip().strip('"').strip("'").strip()
     t = re.sub(r"^(authorization:\s*)?(apitoken|bearer)\s+", "", t, flags=re.I)
-    return t.strip()
+    return t.strip().strip("\"'").strip()
 
 
 def token_shape():
