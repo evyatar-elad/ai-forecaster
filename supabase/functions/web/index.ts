@@ -22,7 +22,10 @@ const json = (body: unknown, status = 200) =>
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+// new-style keys (sb_secret_...) are not JWTs: send them only as apikey
+const H: Record<string, string> = KEY.startsWith("eyJ")
+  ? { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }
+  : { apikey: KEY, "Content-Type": "application/json" };
 
 async function rest(path: string, init: RequestInit = {}) {
   const r = await fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
@@ -70,7 +73,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
-  const w = await who(body);
+  let w;
+  try { w = await who(body); } catch (e) {
+    console.error("who failed", String(e));
+    return json({ error: "server_error" }, 500);
+  }
   if (!w.p) return json({ error: w.error }, w.status || 401);
   const p = w.p;
   const rec = p.rec || {};
