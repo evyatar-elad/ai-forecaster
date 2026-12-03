@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
   let w;
   try { w = await who(body); } catch (e) {
     console.error("who failed", String(e));
-    return json({ error: "server_error", detail: String(e).slice(0, 300) }, 500);
+    return json({ error: "server_error" }, 500);
   }
   if (!w.p) return json({ error: w.error }, w.status || 401);
   const p = w.p;
