@@ -34,4 +34,10 @@ language sql security definer set search_path = public as $$
 $$;
 revoke execute on function merge_profile(uuid, jsonb) from public, anon, authenticated;
 
+-- new projects don't grant table access to service_role by default
+grant usage on schema public to service_role;
+grant select, insert, update, delete on profiles, qa_usage, contexts to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant execute on function merge_profile(uuid, jsonb) to service_role;
+
 -- setup run 2026-12-03T23:15:09Z
