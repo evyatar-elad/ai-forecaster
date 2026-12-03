@@ -188,10 +188,11 @@ def daily_icon(r):
     mm = r.get("precipitation_sum") or 0
     if p is None:
         p = 0.7 if mm >= 1 else 0.1
-    if p >= 0.6:
+    if p >= 0.7:
         return "⛈" if mm >= 15 or (r.get("weather_code") or 0) >= 95 else "🌧"
-    if p >= 0.3:
+    if p >= 0.5:
         return "🌦"
+    # below 50% it will most likely NOT rain: show the sky (the chance is printed next to it)
     cloud = r.get("cloud_cover_mean")
     if cloud is None:                       # older data: fall back to the weather code
         code = r.get("weather_code") or 0
