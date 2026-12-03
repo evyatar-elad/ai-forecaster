@@ -35,6 +35,35 @@ def observed_hours(data_dir, loc="home", days=21):
     return out
 
 
+def radar_bias(data_dir, days=21, station="178"):
+    """How much rain the radar shows above the Tel Aviv coast gauge, vs what the gauge
+    measured, over hours where either saw rain. -> {"ratio": gauge/radar, "hours": n}"""
+    cutoff = datetime.now(config.TZ) - timedelta(days=days)
+    rad = defaultdict(float)
+    for path in sorted(glob.glob(os.path.join(data_dir, "log", "radar-*.jsonl"))):
+        seen = set()
+        for line in open(path, encoding="utf-8"):
+            try:
+                rec = json.loads(line)
+                mmh = rec["gauges"][station]
+            except (ValueError, KeyError, TypeError):
+                continue
+            if rec["t"] in seen or mmh is None:
+                continue
+            seen.add(rec["t"])
+            dt = datetime.fromtimestamp(rec["t"], config.TZ)
+            if dt < cutoff:
+                continue
+            rad[(dt - timedelta(minutes=1)).strftime("%Y-%m-%dT%H")] += mmh / 6     # 10-minute frame
+    obs = observed_hours(data_dir, days=days)
+    hours = [h for h in rad if h in obs and (rad[h] >= 0.3 or obs[h] >= 0.3)]
+    r_sum = sum(rad[h] for h in hours)
+    g_sum = sum(obs[h] for h in hours)
+    if len(hours) < 5 or r_sum < 0.5:
+        return {"hours": len(hours), "ratio": None, "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
+    return {"hours": len(hours), "ratio": round(g_sum / r_sum, 2), "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
+
+
 def run(data_dir, days=21):
     obs = observed_hours(data_dir, days=days)
     if not obs:
@@ -106,6 +135,7 @@ def run(data_dir, days=21):
         wet = x["hit"] + x["miss"]
         return round(x["hit"] / wet, 2) if wet else None
     res["ai_week"] = {"this": score(week["this"]), "prev": score(week["prev"])}
+    res["radar"] = radar_bias(data_dir, days)
     return res
 
 
@@ -117,4 +147,8 @@ def digest_lines(v):
              "model | caught (share of real rain hours forecast wet) | false alarm (share of wet forecasts that stayed dry)"]
     for m, s in sorted(v["models"].items()):
         lines.append(f"{m} | {s['caught']} | {s['false_alarm']}")
+    rb = v.get("radar") or {}
+    if rb.get("ratio"):
+        lines.append(f"Radar vs gauge at Tel Aviv coast: the gauge measured {rb['ratio']}x what the radar showed "
+                     f"({rb['hours']} wet hours). Read radar intensities with this in mind.")
     return lines

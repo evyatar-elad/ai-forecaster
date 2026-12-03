@@ -350,7 +350,17 @@ def scores_html(v):
         d = round((wk["this"] - wk["prev"]) * 100)
         trend = (f'<p>החזאי השבוע: תפס {round(wk["this"] * 100)}% משעות הגשם, לעומת {round(wk["prev"] * 100)}% בשבוע שלפני '
                  f'({"שיפור" if d > 0 else "ירידה" if d < 0 else "בלי שינוי"} של {abs(d)}%).</p>')
-    return (f'<p>מול מד הגשם בתל אביב חוף, {v["days"]} הימים האחרונים: {v["n_hours"]} שעות נבדקו, '
+    rb = v.get("radar") or {}
+    radar_txt = ""
+    if rb.get("ratio"):
+        radar_txt = (f'<p><b>המכ"ם:</b> בשעות הגשם מעל התחנה, המכ"ם הראה {rb["radar_mm"]} מ"מ והתחנה מדדה {rb["gauge_mm"]} מ"מ. '
+                     f'כלומר בפועל יורד פי {rb["ratio"]} ממה שהמכ"ם מראה, והבוט מתקן את העוצמה בהתאם.</p>')
+    elif rb.get("hours") is not None:
+        radar_txt = (f'<p><b>המכ"ם:</b> הבוט משווה עכשיו את המכ"ם מעל התחנה למה שנמדד בה, כדי לתקן את העוצמה. '
+                     f'עד עכשיו {rb["hours"]} שעות גשם (צריך 5).</p>')
+    return (radar_txt + '<p class="mute">למה "שווא" גבוה? מד גשם אחד בודק נקודה אחת. כשיש גשם לסירוגין באזור, '
+            'תוכנות החיזוי "מורחות" אותו על כל העיר, ולכן הן צודקות שיורד גשם בסביבה אבל לא תמיד בדיוק על התחנה.</p>'
+            + f'<p>מול מד הגשם בתל אביב חוף, {v["days"]} הימים האחרונים: {v["n_hours"]} שעות נבדקו, '
             f'ב-{v["wet_hours"]} מהן ירד גשם. "תפס" = כמה משעות הגשם נחזו מראש. "שווא" = כמה מהתחזיות לגשם לא התממשו.</p>'
             f'{trend}<div class="mtable">{"".join(rows)}</div>'
             '<p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p>')
@@ -376,7 +386,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     # ================= TODAY (first screen) =================
     h0 = hours[0] if hours else {}
     win_today = T.ride_windows(hours, 0, now)
-    wet_soon = h0.get("show", "none") != "none" or (rad and rad.get("start") and rad["start"] - now.timestamp() < 40 * 60)
+    wet_soon = (h0.get("show", "none") != "none" or sm.get("near")
+                or (rad and rad.get("start") and rad["start"] - now.timestamp() < 40 * 60))
     if wet_soon:
         pill = '<span class="pill no">🚌 עכשיו עדיף אוטובוס</span>'
     else:

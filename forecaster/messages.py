@@ -65,6 +65,21 @@ def seg_line(sg, now):
     return f"<code>{a}-{b}</code> {icon} {e(T.seg_text(sg))}{extra}{note}"
 
 
+def report_from_text(text):
+    """'it rains hard here' / 'it is dry' in free text -> report kind, else None."""
+    import re
+    t = text.strip()
+    if len(t) > 80 or "?" in t:
+        return None
+    if re.search(r"(לא יורד|הפסיק|נפסק|יבש (פה|אצלי|עכשיו)|אין גשם)", t):
+        return "dry"
+    if re.search(r"(גשם חזק|ברד|שוטף|מבול|יורד חזק|נשפך)", t):
+        return "heavy"
+    if re.search(r"(יורד גשם|מטפטף|טפטוף|יורד (פה|אצלי|עכשיו)|מתחיל לרדת)", t):
+        return "light"
+    return None
+
+
 def timeline_text(an, fc, now):
     """plain-text official timeline (what the page shows), for the Q&A model."""
     import re

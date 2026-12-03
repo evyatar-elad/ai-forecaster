@@ -93,7 +93,8 @@ def nearest(sts):
                 best = (s, d)
         if best:
             nm = best[0]["name"] or ""
-            out[k] = {"id": best[0]["id"], "name": NAMES_HE.get(nm.upper(), nm.title()), "km": round(best[1], 1)}
+            out[k] = {"id": best[0]["id"], "name": NAMES_HE.get(nm.upper(), nm.title()), "km": round(best[1], 1),
+                      "lat": best[0]["lat"], "lon": best[0]["lon"]}
     return out
 
 

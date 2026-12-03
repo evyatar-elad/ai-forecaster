@@ -189,7 +189,7 @@ def region_rollup(outlooks, region):
     return out
 
 
-def build(models_data, radar_data, now=None, ims_data=None):
+def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_factor=None):
     now = now or datetime.now(config.TZ)
     res = {"generated": int(now.timestamp()), "locations": {}, "regions": {}}
     outlooks = {}
@@ -198,6 +198,19 @@ def build(models_data, radar_data, now=None, ims_data=None):
         outlooks[k] = ol
         obs = ((ims_data or {}).get("obs") or {}).get(k)
         rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
+        if rn and radar_factor:
+            rn["rate"] = round(rn["rate"] * radar_factor, 1)
+            rn["peak"] = round(rn["peak"] * radar_factor, 1)
+            rn["factor"] = radar_factor
+        if rn and k in ("home", "givatayim") and report and now.timestamp() - report["t"] < 30 * 60:
+            # the user's own report beats the radar for half an hour
+            rn["report"] = report
+            if report["kind"] == "dry":
+                rn["raining"] = False
+                rn["rate"] = 0.0
+            else:
+                rn["raining"] = True
+                rn["rate"] = max(rn["rate"], 8.0 if report["kind"] == "heavy" else 1.0)
         # same hour yesterday (the models data starts one day back)
         yest = None
         if models_data:

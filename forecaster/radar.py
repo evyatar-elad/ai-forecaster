@@ -170,7 +170,7 @@ def nearest_rain_km(grid: Grid, field, lat, lon, thr=0.5):
     return round(float(d), 1)
 
 
-def run(session=None):
+def run(session=None, extra=None):
     """Full radar step. -> dict ready for JSON."""
     grid = Grid()
     frames = fetch_frames(grid, session)
@@ -202,8 +202,13 @@ def run(session=None):
             # strongest rain within 15 km now: convective cells can grow, so be humble
             "max15": point_series(grid, [rates[-1]], lat, lon, rad_km=15)[0][1],
         }
+    # radar right above the rain gauges, to learn how much the radar under/over-estimates
+    gauges = {}
+    for name, (glat, glon) in (extra or {}).items():
+        pt = point_series(grid, [rates[-1]], glat, glon, rad_km=1)[0]
+        gauges[name] = pt[0]
     wet = rates[-1] > 0.2
-    return {
+    return {"gauges": gauges,
         "time": times[-1],
         "frames": len(frames),
         "motion": {"speed_kmh": round(speed), "from_deg": round(from_deg)},

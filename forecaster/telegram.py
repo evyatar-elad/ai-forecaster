@@ -38,10 +38,17 @@ def poll(state, wait=0):
             time.sleep(wait)
         return []
     res = call("getUpdates", offset=state.get("tg_offset", 0), timeout=wait,
-               allowed_updates=["message"])
+               allowed_updates=["message", "callback_query"])
     cmds = []
     for u in res or []:
         state["tg_offset"] = u["update_id"] + 1
+        cq = u.get("callback_query")
+        if cq:                                 # a button under a message ("it rains here")
+            chat = ((cq.get("message") or {}).get("chat") or {}).get("id")
+            call("answerCallbackQuery", callback_query_id=cq["id"], text="תודה, נרשם")
+            if chat and chat == state.get("tg_chat") and cq.get("data"):
+                cmds.append("#btn:" + cq["data"])
+            continue
         msg = u.get("message") or {}
         chat = (msg.get("chat") or {}).get("id")
         if chat is None:
@@ -56,14 +63,21 @@ def poll(state, wait=0):
     return cmds
 
 
-def send(state, text, silent=False):
+REPORT_BUTTONS = {"inline_keyboard": [[
+    {"text": "⛈ יורד חזק אצלי", "callback_data": "rep:heavy"},
+    {"text": "🌦 יורד קצת", "callback_data": "rep:light"},
+    {"text": "☀️ יבש אצלי", "callback_data": "rep:dry"}]]}
+
+
+def send(state, text, silent=False, buttons=False):
     chat = state.get("tg_chat")
     if not chat:
         print("telegram: no chat yet (send the bot a message)\n" + text)
         return False
     for chunk in _chunks(text):
+        extra = {"reply_markup": REPORT_BUTTONS} if buttons else {}
         ok = call("sendMessage", chat_id=chat, text=chunk, parse_mode="HTML",
-                  disable_web_page_preview=True, disable_notification=silent)
+                  disable_web_page_preview=True, disable_notification=silent, **extra)
         if ok is None:
             return False
     return True

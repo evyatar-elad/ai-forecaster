@@ -171,7 +171,11 @@ class Bot:
 
     def step_radar(self):
         try:
-            r = radar.run(self.s)
+            gauges = {}
+            for k, st in (((self.ims or {}).get("map") or {}).items()):
+                if st.get("lat") is not None:
+                    gauges[str(st["id"])] = (st["lat"], st["lon"])
+            r = radar.run(self.s, gauges)
         except Exception as e:
             print("radar failed:", e)
             return False
@@ -184,6 +188,8 @@ class Bot:
         for k, loc in self.radar["locations"].items():
             p = loc["past"][-1]
             rec[k] = [p["rate"], p["near"]]
+        if self.radar.get("gauges"):
+            rec["gauges"] = self.radar["gauges"]      # radar above each IMS station (station id -> mm/h)
         append_log("radar", rec, now)
 
     def log_fc(self, now):
@@ -257,6 +263,17 @@ class Bot:
         for raw in msgs:
             c = raw.split("@")[0].strip().lower()
             st = self.state
+            rep_kind = None
+            if c.startswith("#btn:rep:"):
+                rep_kind = c.split(":")[-1]
+            elif not c.startswith("/"):
+                rep_kind = messages.report_from_text(raw)
+            if rep_kind:
+                self.record_report(rep_kind, now)
+                if c.startswith("#btn:") or len(raw) < 40:   # a plain report needs no AI answer
+                    continue
+            if c.startswith("#btn:"):
+                continue
             if c in ("/start", "/help", "עזרה"):
                 telegram.send(st, messages.HELP + "\n\n<b>התראות עכשיו:</b> "
                               + messages.MODE_HE[st.get("alert_mode", "smart")])
@@ -264,7 +281,7 @@ class Bot:
                 if not self.an:
                     telegram.send(st, "רגע, אוסף נתונים (מכ\"ם ומודלים)... נסה שוב בעוד 2-3 דקות.")
                 else:
-                    telegram.send(st, self.brief(now, "now"))
+                    telegram.send(st, self.brief(now, "now"), buttons=True)
             elif c == "/alerts":
                 order = ["smart", "all", "off"]
                 cur = st.get("alert_mode", "smart")
@@ -304,6 +321,31 @@ class Bot:
         if msgs:
             save(STATE, self.state)
 
+    def radar_factor(self):
+        """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
+        rb = (self.verify or {}).get("radar") or {}
+        r = rb.get("ratio")
+        return max(1.0, min(4.0, r)) if r and rb.get("hours", 0) >= 5 else None
+
+    def record_report(self, kind, now):
+        """the user says what is happening outside: ground truth for 30 minutes + learning."""
+        st = self.state
+        st["report"] = {"t": int(time.time()), "kind": kind}
+        rad = ((self.an or {}).get("locations", {}).get("home") or {}).get("radar") or {}
+        append_log("reports", {"t": int(time.time()), "kind": kind, "radar_rate": rad.get("rate"),
+                               "radar_near": rad.get("near"), "radar_max15": rad.get("max15")}, now)
+        # rebuild the analysis with the report, then answer with the corrected picture
+        an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, st["report"],
+                        self.radar_factor())
+        if an:
+            self.an = an
+        word = {"heavy": "יורד גשם חזק", "light": "יורד קצת גשם", "dry": "יבש"}[kind]
+        radar_saw = (f"המכ\"ם ראה מעל מרכז ת\"א {render.RAIN[render.rate_key(rad.get('rate') or 0)][0]}"
+                     f" ובסביבה עד {render.RAIN[render.rate_key(rad.get('near') or 0)][0]}") if rad else ""
+        telegram.send(st, f"✅ תודה, רשמתי ש{word} אצלך ({now:%H:%M}). {radar_saw}.\n"
+                          "בחצי השעה הקרובה הבוט יסמוך על הדיווח שלך, והוא נשמר כדי ללמוד כמה המכ\"ם טועה.\n\n"
+                      + self.brief(now, "now"), buttons=True)
+
     def answer_free_text(self, text, now):
         st = self.state
         today = now.strftime("%Y-%m-%d")
@@ -338,7 +380,7 @@ class Bot:
         today = now.strftime("%Y-%m-%d")
         hm = now.hour * 60 + now.minute
         if (st.get("morning") != today and config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60):
-            if telegram.send(st, self.brief(now, "morning"), silent=True):
+            if telegram.send(st, self.brief(now, "morning"), silent=True, buttons=True):
                 st["morning"] = today
         if st.get("evening") != today and config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60:
             if telegram.send(st, self.brief(now, "evening"), silent=True):
@@ -378,7 +420,8 @@ class Bot:
         new_radar = self._safe("radar", self.step_radar)
         self._safe("ims", self.step_ims, now)
         self._safe("verify", self.step_verify)
-        an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims)
+        an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, self.state.get("report"),
+                        self.radar_factor())
         if an:
             self.an = an
         self._safe("commands", self.handle_commands, now)
@@ -393,7 +436,7 @@ class Bot:
             alerts = self._safe("alerts", messages.check_alerts, self.radar, self.an, self.state, now) or []
             for text, sound in alerts:
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
-                              silent=not sound)
+                              silent=not sound, buttons=True)
         if self.an:
             self._safe("briefs", self.step_briefs, now)
             self._safe("page", self.build_page, now)
