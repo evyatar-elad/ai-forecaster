@@ -33,3 +33,5 @@ language sql security definer set search_path = public as $$
   update profiles set rec = rec || p_patch, updated_at = now() where id = p_id;
 $$;
 revoke execute on function merge_profile(uuid, jsonb) from public, anon, authenticated;
+
+-- setup run 2026-12-03T23:15:09Z
