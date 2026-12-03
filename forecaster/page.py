@@ -396,14 +396,16 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
 <button type="button" class="tb" id="setBtn">⚙️ הגדרות</button></div>
 <dialog id="setDlg"><form method="dialog" class="dlg">
  <h2>⚙️ הגדרות</h2>
- <div id="setNo"><p>כדי שהאתר יכיר אותך ויפתח על הבית שלך: לפתוח את הבוט בטלגרם ולשלוח <b>/site</b>.
- הבוט ישלח קישור אישי. פותחים אותו פעם אחת, והאתר זוכר.</p>
- <p><a id="botLink" href="https://t.me/{e(bot_user or '')}?start=site" target="_blank" rel="noopener">לפתוח את הבוט</a></p></div>
+ <div id="setNo"><p>כדי שהאתר יכיר אותך ויפתח על הבית שלך:</p>
+ <p><button type="button" id="gIn" class="pri">כניסה עם Google</button></p>
+ <p class="mute">אפשר גם דרך הבוט בטלגרם: לשלוח לו <b>/site</b> ולפתוח את הקישור שהוא שולח.</p></div>
+ <div id="setWait" hidden><p>⏳ הבקשה שלך נשלחה לאביתר. אחרי שיאשר, הבית שלך יופיע כאן.</p></div>
  <div id="setYes" hidden>
   <label>שם הבית<br><input id="sLabel" maxlength="40"></label>
   <p><button type="button" id="sGeo">📍 להשתמש במיקום הנוכחי (כשאני בבית)</button></p>
   <label>או לבחור אזור<br><select id="sPreset"><option value="">-</option>{presets}</select></label>
   <p><label><input type="checkbox" id="sAlerts"> התראות גשם בטלגרם</label></p>
+  <p id="tgRow"><button type="button" id="sTg" class="tb">📲 לחבר את הטלגרם (תחזית בוקר והתראות)</button></p>
   <p id="sMsg" class="mute"></p>
   <button type="button" id="sSave" class="pri">לשמור</button>
   <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
@@ -411,7 +413,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  <p><button class="tb">סגירה</button></p></form></dialog>
 <dialog id="chatDlg"><form method="dialog" class="dlg">
  <h2>💬 לשאול את החזאי</h2>
- <div id="chatNo"><p>הצ'ט פתוח למי שהתחבר עם הקישור האישי מהבוט (שולחים לבוט <b>/site</b>).</p></div>
+ <div id="chatNo"><p>הצ'ט פתוח למי שנכנס (⚙️ הגדרות - כניסה עם Google) ואושר.</p></div>
  <div id="chatYes" hidden>
   <textarea id="q" rows="3" placeholder="למשל: אני יוצא בעוד חצי שעה לגבעתיים, אירטב?"></textarea>
   <p><button type="button" id="ask" class="pri">לשאול</button> <span id="qLeft" class="mute"></span></p>
@@ -578,6 +580,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     js = f"""
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script>
 (function(){{
  var age=document.getElementById('age'), gen=+age.getAttribute('data-gen');
@@ -595,17 +598,26 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  try {{ var m=location.hash.match(/t=([A-Za-z0-9_-]{{20,}})/);
    if(m){{ localStorage.setItem('fc_token', m[1]); history.replaceState(null,'',location.pathname); }}
    TOKEN=localStorage.getItem('fc_token'); }} catch(err) {{}}
+ var SB=null, JWT=null, BOT={json.dumps(bot_user or "")};
+ try {{ SB=supabase.createClient('https://ptjqqkuydysokdeyimbp.supabase.co','sb_publishable_agz9-IL5OYv_B7_zYbNg1g_pxTJ4N0m'); }} catch(err) {{}}
  function api(action, extra){{ return fetch(FN,{{method:'POST',headers:{{'Content-Type':'application/json'}},
-   body:JSON.stringify(Object.assign({{token:TOKEN, action:action}}, extra||{{}}))}}).then(function(r){{return r.json()}}); }}
+   body:JSON.stringify(Object.assign({{token:TOKEN, jwt:JWT, action:action}}, extra||{{}}))}}).then(function(r){{return r.json()}}); }}
  function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
  var $=function(i){{return document.getElementById(i)}};
- function showMe(){{ $('setNo').hidden=!!ME; $('setYes').hidden=!ME; $('chatNo').hidden=!!ME; $('chatYes').hidden=!ME;
+ function showMe(){{ var ok=ME && ME.status=='ok';
+   $('setNo').hidden=!!ME; $('setWait').hidden=!(ME && !ok); $('setYes').hidden=!ok; $('chatNo').hidden=ok; $('chatYes').hidden=!ok;
+   if(ok) $('tgRow').hidden=!!ME.telegram;
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sLabel').value=ME.label||''; $('sAlerts').checked=ME.alert_mode!='off';
      $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }} }}
- if(TOKEN) api('me').then(function(me){{ if(me && !me.error){{ ME=me; showMe();
-     if(me.page && me.page!=KEY) fetch(url(me.page),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(me.page)); }}); }}
-   else if(me && (me.error=='bad_token')) {{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} }} }}).catch(function(){{}});
+ function loadMe(){{ if(!TOKEN && !JWT) return;
+   api('me').then(function(me){{ if(me && !me.error){{ ME=me; showMe();
+     if(me.status=='ok' && !me.has_home){{ $('sMsg').textContent='בחר/י את הבית שלך ולחצ/י לשמור'; $('setDlg').showModal(); }}
+     if(me.status=='ok' && me.page && me.page!=KEY) fetch(url(me.page),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(me.page)); }}); }}
+   else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} }} }}).catch(function(){{}}); }}
+ if(SB) SB.auth.getSession().then(function(r){{ var se=r.data && r.data.session; if(se) JWT=se.access_token; loadMe(); }}); else loadMe();
  showMe();
+ $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
+ $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
  $('setBtn').onclick=function(){{ $('setDlg').showModal(); }};
  $('chatBtn').onclick=function(){{ $('chatDlg').showModal(); if(ME) $('q').focus(); }};
  var geo=null;
@@ -616,7 +628,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    var pr=$('sPreset').value; if(geo){{body.lat=geo[0];body.lon=geo[1];}} else if(pr){{var a=pr.split(',');body.lat=+a[0];body.lon=+a[1];}}
    $('sMsg').textContent='שומר...';
    api('save',body).then(function(r){{ $('sMsg').textContent = r.ok ? '✅ נשמר. הדף שלך יתעדכן תוך כמה דקות.' : 'שגיאה: '+(r.error||''); }}); }};
- $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} ME=null; TOKEN=null; showMe(); $('hello').textContent=''; }};
+ $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} if(SB) SB.auth.signOut();
+   ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  $('ask').onclick=function(){{ var q=$('q').value.trim(); if(!q) return; $('ans').textContent='חושב...';
    api('ask',{{q:q}}).then(function(r){{ $('ans').textContent=r.answer||r.error||''; if(ME && ME.qa_left>0){{ME.qa_left--; showMe();}} }})
    .catch(function(){{ $('ans').textContent='שגיאה בחיבור. נסה/י שוב.'; }}); }};

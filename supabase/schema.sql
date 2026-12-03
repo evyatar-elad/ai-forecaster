@@ -1,15 +1,18 @@
 -- Friends & family of the forecaster. No public access at all: only the bot (service key)
 -- and the "web" server function touch these tables (RLS on, no policies).
+-- A person can come from the site (Google sign-in, email) and/or Telegram (chat id).
 create table if not exists profiles (
-  chat bigint primary key,                 -- Telegram chat id
+  id uuid primary key default gen_random_uuid(),
+  chat bigint unique,                      -- Telegram chat id (if connected)
+  email text unique,                       -- Google sign-in (if signed in on the site)
   rec jsonb not null default '{}'::jsonb,  -- name, status, home, alerts, chat memory...
   page text unique,                        -- random key of the person's web page
-  web_hash text unique,                    -- sha256 of the personal site link token
+  web_hash text unique,                    -- sha256 of a personal site link token (Telegram users)
   updated_at timestamptz default now()
 );
 create table if not exists qa_usage (
   id bigserial primary key,
-  chat bigint,
+  pid uuid,
   t timestamptz default now(),
   usd numeric,
   kind text,                               -- qa (owner) / qa_friend
@@ -24,10 +27,9 @@ alter table profiles enable row level security;
 alter table qa_usage enable row level security;
 alter table contexts enable row level security;
 
--- atomic partial update of a profile (bot and site can both write without overwriting each other)
-create or replace function merge_profile(p_chat bigint, p_patch jsonb) returns void
+-- atomic partial update of a profile (bot and site write without overwriting each other)
+create or replace function merge_profile(p_id uuid, p_patch jsonb) returns void
 language sql security definer set search_path = public as $$
-  insert into profiles(chat, rec) values (p_chat, p_patch)
-  on conflict (chat) do update set rec = profiles.rec || p_patch, updated_at = now();
+  update profiles set rec = rec || p_patch, updated_at = now() where id = p_id;
 $$;
-revoke execute on function merge_profile(bigint, jsonb) from public, anon, authenticated;
+revoke execute on function merge_profile(uuid, jsonb) from public, anon, authenticated;

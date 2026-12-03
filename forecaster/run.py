@@ -282,6 +282,9 @@ class Bot:
             return
         if not ev["text"]:
             return
+        if ev["text"].lower().startswith("/start link_"):
+            self.link_telegram(ev["text"].split("link_", 1)[1].strip(), ev["chat"], ev.get("name"), now)
+            return
         for raw in [ev["text"]]:
             c = raw.split("@")[0].strip().lower()
             st = self.state
@@ -356,8 +359,14 @@ class Bot:
         u = self.users.get(cid) or {}
         return f"u{u.get('page') or cid}"
 
+    def chat_of(self, pid):
+        return (self.users.get(pid) or {}).get("chat")
+
+    def by_chat(self, chat):
+        return next((pid for pid, u in self.users.items() if str(u.get("chat")) == str(chat)), None)
+
     def sync_users(self):
-        """reload friends (the site may have changed a home or alerts), keep runtime fields."""
+        """reload people (the site may have added a sign-up, a home or alerts); keep runtime fields."""
         rt = self.state.setdefault("rt", {})
         if db.enabled():
             try:
@@ -365,12 +374,51 @@ class Bot:
             except Exception as ex:
                 print("users sync failed:", ex)
                 return
-            for cid, u in fresh.items():
-                u.update(rt.get(cid, {}))
-            self.users = {c: u for c, u in fresh.items() if not u.get("owner")}
+            for pid, u in fresh.items():
+                u.update(rt.get(pid, {}))
+            self.owner_pid = next((pid for pid, u in fresh.items() if u.get("owner")), None)
+            self.users = {p: u for p, u in fresh.items() if not u.get("owner")}
+            for pid, u in self.users.items():        # sign-ups from the site: ask the owner
+                if u.get("status") == "pending" and not u.get("notified"):
+                    self.ask_owner(pid)
         elif not self.users:
             self.users = load(USERS, {})
         config.set_user_places(self.users)
+
+    def ask_owner(self, pid):
+        u = self.users[pid]
+        who = html.escape(u.get("name", "")) + (f" (@{html.escape(u['user'])})" if u.get("user") else "")
+        via = f" · {html.escape(u['email'])}" if u.get("email") else ""
+        if telegram.send_to(self.state.get("tg_chat"), f"👋 {who}{via} מבקש/ת להצטרף לחזאי. לאשר?",
+                            markup={"inline_keyboard": [[{"text": "✅ לאשר", "callback_data": f"ok:{pid}"},
+                                                         {"text": "❌ לא", "callback_data": f"no:{pid}"}]]}):
+            self.update_user(pid, {"notified": True})
+
+    def link_telegram(self, code, chat, name, now):
+        """/start link_<code> from the site's settings: connect this Telegram chat to that person."""
+        all_users = dict(self.users)
+        pid = next((p for p, u in all_users.items() if u.get("tg_code") == code
+                    and time.time() - u.get("tg_code_t", 0) < 86400), None)
+        if db.enabled() and pid is None:
+            try:
+                fresh = db.load_users()
+                pid = next((p for p, u in fresh.items() if u.get("tg_code") == code
+                            and time.time() - u.get("tg_code_t", 0) < 86400), None)
+            except Exception:
+                pid = None
+        if pid is None:
+            telegram.send_to(chat, "הקישור לא בתוקף. אפשר ליצור חדש באתר (⚙️ הגדרות).")
+            return
+        owner = chat == self.state.get("tg_chat")
+        if db.enabled():
+            try:
+                db.set_cols(pid, chat=int(chat))
+                db.merge(pid, {"tg_code": None, **({"owner": True, "status": "ok"} if owner else {})})
+            except Exception as ex:
+                print("link failed:", ex)
+        self.sync_users()
+        telegram.send_to(chat, "✅ הטלגרם מחובר לחשבון באתר. מעכשיו תחזיות והתראות יגיעו גם לכאן."
+                         + ("" if owner else "\n" + messages.FRIEND_HELP))
 
     def save_rt(self):
         """runtime fields (alert state, sent briefs) stay in our own state file."""
@@ -402,7 +450,9 @@ class Bot:
             return messages.PAGE + ("" if owner else f"place-{self.ukey(cid)}.html")
         token = secrets.token_urlsafe(24)
         if owner:
-            db.merge(cid, {"owner": True, "status": "ok", "name": "אביתר"})
+            if not getattr(self, "owner_pid", None):
+                self.owner_pid = db.create(chat=int(cid), rec={"owner": True, "status": "ok", "name": "אביתר"})
+            cid = self.owner_pid
         db.web_token(cid, token)
         return f"{messages.PAGE}#t={token}"
 
@@ -447,7 +497,7 @@ class Bot:
         name = html.escape(u.get("name", ""))
         if ok:
             telegram.send(self.state, f"✅ {name} אושר/ה.")
-            telegram.send_to(int(cid), f"🎉 {name}, אביתר אישר! ברוכ/ה הבא/ה לחזאי.\n\n"
+            telegram.send_to(self.chat_of(cid), f"🎉 {name}, אביתר אישר! ברוכ/ה הבא/ה לחזאי.\n\n"
                              "איפה הבית שלך? אפשר לשלוח מיקום (הכפתור למטה) או לבחור אזור קרוב.",
                              markup=self.place_keyboard())
         else:
@@ -464,30 +514,40 @@ class Bot:
         if an:
             self.an = an
         key = self.ukey(cid)
-        telegram.send_to(int(cid), f"👍 שמרתי: {html.escape(label)}. מעכשיו:\n"
+        telegram.send_to(self.chat_of(cid), f"👍 שמרתי: {html.escape(label)}. מעכשיו:\n"
                          "☀️ 06:30 תחזית להיום · 🌙 20:30 תחזית למחר (בשקט)\n🌧 התראה כשגשם מתקרב לבית\n"
                          "/now בכל רגע, ואפשר לשאול אותי שאלות (עד 3 ביום).\n"
                          f'📱 הקישור האישי שלך לאתר (פותחים פעם אחת, והאתר זוכר): {self.site_link(cid)}',
                          markup={"remove_keyboard": True})
         if self.an and key in self.an["locations"]:
-            telegram.send_to(int(cid), self.brief(now, "now", key=key))
+            telegram.send_to(self.chat_of(cid), self.brief(now, "now", key=key))
 
     def friend_event(self, ev, now):
-        cid = str(ev["chat"])
-        u = self.users.get(cid)
         txt = (ev.get("text") or "").strip()
-        if u is None:                               # a new person: ask the owner
-            self.update_user(cid, {"status": "pending", "name": ev.get("name") or "?", "user": ev.get("user", ""),
-                                   "t": int(time.time())})
-            who = html.escape(ev.get("name", "")) + (f" (@{html.escape(ev['user'])})" if ev.get("user") else "")
-            telegram.send_to(self.state.get("tg_chat"), f"👋 {who} מבקש/ת להצטרף לחזאי. לאשר?",
-                             markup={"inline_keyboard": [[{"text": "✅ לאשר", "callback_data": f"ok:{cid}"},
-                                                          {"text": "❌ לא", "callback_data": f"no:{cid}"}]]})
-            telegram.send_to(int(cid), f"היי {html.escape(ev.get('name', ''))}! זה החזאי האישי של אביתר. "
+        if txt.lower().startswith("/start link_"):
+            self.link_telegram(txt.split("link_", 1)[1].strip(), ev["chat"], ev.get("name"), now)
+            return
+        cid = self.by_chat(ev["chat"])
+        u = self.users.get(cid) if cid else None
+        if u is None:                               # a new person in Telegram: ask the owner
+            rec = {"status": "pending", "name": ev.get("name") or "?", "user": ev.get("user", ""),
+                   "t": int(time.time()), "chat": ev["chat"]}
+            if db.enabled():
+                try:
+                    cid = db.create(chat=int(ev["chat"]), rec={k: v for k, v in rec.items() if k != "chat"})
+                except Exception as ex:
+                    print("create failed:", ex)
+                    return
+            else:
+                cid = str(ev["chat"])
+            self.users[cid] = rec
+            self.save_rt()
+            self.ask_owner(cid)
+            telegram.send_to(ev["chat"], f"היי {html.escape(ev.get('name', ''))}! זה החזאי האישי של אביתר. "
                              "שלחתי לו בקשה לאשר אותך, ואעדכן כאן כשיאשר.")
             return
         if u.get("status") == "pending":
-            telegram.send_to(int(cid), "עוד ממתין לאישור של אביתר 🙂")
+            telegram.send_to(self.chat_of(cid), "עוד ממתין לאישור של אביתר 🙂")
             return
         if u.get("status") != "ok":
             return
@@ -502,31 +562,31 @@ class Bot:
         key = self.ukey(cid)
         c = txt.split("@")[0].lower()
         if u.get("lat") is None or c == "/place":
-            telegram.send_to(int(cid), "איפה הבית שלך? אפשר לשלוח מיקום או לבחור אזור קרוב.",
+            telegram.send_to(self.chat_of(cid), "איפה הבית שלך? אפשר לשלוח מיקום או לבחור אזור קרוב.",
                              markup=self.place_keyboard())
             return
         if c.startswith("/start site"):
-            telegram.send_to(int(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
+            telegram.send_to(self.chat_of(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
         elif c in ("/start", "/help", "עזרה"):
-            telegram.send_to(int(cid), messages.FRIEND_HELP)
+            telegram.send_to(self.chat_of(cid), messages.FRIEND_HELP)
         elif c in ("/now", "עכשיו", "מה המצב"):
             if self.an and key in self.an["locations"]:
-                telegram.send_to(int(cid), self.brief(now, "now", key=key))
+                telegram.send_to(self.chat_of(cid), self.brief(now, "now", key=key))
             else:
-                telegram.send_to(int(cid), "רגע, אוסף נתונים לבית שלך... נסה/י שוב בעוד כמה דקות.")
+                telegram.send_to(self.chat_of(cid), "רגע, אוסף נתונים לבית שלך... נסה/י שוב בעוד כמה דקות.")
         elif c == "/alerts":
             self.update_user(cid, {"alert_mode": "off" if u.get("alert_mode", "smart") != "off" else "smart"})
-            telegram.send_to(int(cid), "התראות גשם: " + ("כבויות" if u["alert_mode"] == "off" else "פעילות"))
+            telegram.send_to(self.chat_of(cid), "התראות גשם: " + ("כבויות" if u["alert_mode"] == "off" else "פעילות"))
         elif c == "/quiet":
             nxt = now.replace(hour=6, minute=30, second=0, microsecond=0)
             if nxt <= now:
                 nxt = nxt.fromtimestamp(nxt.timestamp() + 86400, config.TZ)
             self.update_user(cid, {"quiet_until": int(nxt.timestamp())})
-            telegram.send_to(int(cid), f"בסדר, בלי התראות עד {nxt:%H:%M}.")
+            telegram.send_to(self.chat_of(cid), f"בסדר, בלי התראות עד {nxt:%H:%M}.")
         elif c == "/site":
-            telegram.send_to(int(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
+            telegram.send_to(self.chat_of(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
         elif c.startswith("/"):
-            telegram.send_to(int(cid), messages.FRIEND_HELP)
+            telegram.send_to(self.chat_of(cid), messages.FRIEND_HELP)
         elif txt:
             self.answer_free_text(txt, now, cid=cid)
 
@@ -570,7 +630,7 @@ class Bot:
     def answer_free_text(self, text, now, cid=None):
         """owner: up to 40 a day. friends: 3 a day each, and a shared monthly budget."""
         st = self.state if cid is None else self.users[cid]
-        chat = self.state.get("tg_chat") if cid is None else int(cid)
+        chat = self.state.get("tg_chat") if cid is None else self.chat_of(cid)
         key = "home" if cid is None else self.ukey(cid)
 
         def reply_to(m):
@@ -607,8 +667,9 @@ class Bot:
         if db.enabled():
             try:
                 last = json.load(open(os.path.join(DATA, "ai_usage.json")))[-1]
-                db.add_usage(cid or self.state.get("tg_chat"), last.get("usd", 0),
-                             "qa" if cid is None else "qa_friend")
+                pid = cid or getattr(self, "owner_pid", None)
+                if pid:
+                    db.add_usage(pid, last.get("usd", 0), "qa" if cid is None else "qa_friend")
             except Exception as ex:
                 print("usage log failed:", ex)
         if cid is not None:
@@ -642,7 +703,7 @@ class Bot:
             for kind, ok in (("morning", config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60),
                              ("evening", config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60)):
                 if ok and u.get(kind) != today:
-                    if telegram.send_to(int(cid), self.brief(now, kind, key=key), silent=True):
+                    if telegram.send_to(self.chat_of(cid), self.brief(now, kind, key=key), silent=True):
                         u[kind] = today
                         changed = True
         if changed:
@@ -713,7 +774,7 @@ class Bot:
                 fa = self._safe("alerts", messages.check_alerts, self.radar, self.an, u, now,
                                 {"x": [key]}, {"x": "בבית"}) or []
                 for text, sound in fa:
-                    telegram.send_to(int(cid), text + f'\n<a href="{messages.PAGE}place-{key}.html">מכ"ם ותחזית</a>',
+                    telegram.send_to(self.chat_of(cid), text + f'\n<a href="{messages.PAGE}place-{key}.html">מכ"ם ותחזית</a>',
                                      silent=not sound)
             if self.users:
                 self.save_rt()

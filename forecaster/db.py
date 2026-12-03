@@ -35,29 +35,36 @@ def _req(method, path, body=None, extra=None):
 
 
 def load_users():
-    """-> {chat id (str): record + page}"""
+    """-> {profile id: record + page + chat + email}"""
     out = {}
-    for row in _req("GET", "profiles?select=chat,rec,page") or []:
+    for row in _req("GET", "profiles?select=id,chat,email,rec,page") or []:
         rec = dict(row.get("rec") or {})
-        rec["page"] = row.get("page")
-        out[str(row["chat"])] = rec
+        rec.update(page=row.get("page"), chat=row.get("chat"), email=row.get("email"))
+        out[row["id"]] = rec
     return out
 
 
-def merge(cid, patch):
-    _req("POST", "rpc/merge_profile", {"p_chat": int(cid), "p_patch": patch})
+def create(chat=None, rec=None):
+    """new person (from Telegram) -> profile id"""
+    rows = _req("POST", "profiles?select=id", {"chat": chat, "rec": rec or {}},
+                {"Prefer": "return=representation"})
+    return rows[0]["id"]
 
 
-def set_cols(cid, **cols):
-    _req("PATCH", f"profiles?chat=eq.{int(cid)}", cols, {"Prefer": "return=minimal"})
+def merge(pid, patch):
+    _req("POST", "rpc/merge_profile", {"p_id": pid, "p_patch": patch})
 
 
-def web_token(cid, token):
-    set_cols(cid, web_hash=hashlib.sha256(token.encode()).hexdigest())
+def set_cols(pid, **cols):
+    _req("PATCH", f"profiles?id=eq.{pid}", cols, {"Prefer": "return=minimal"})
 
 
-def add_usage(cid, usd, kind, via="telegram"):
-    _req("POST", "qa_usage", {"chat": int(cid), "usd": usd, "kind": kind, "via": via},
+def web_token(pid, token):
+    set_cols(pid, web_hash=hashlib.sha256(token.encode()).hexdigest())
+
+
+def add_usage(pid, usd, kind, via="telegram"):
+    _req("POST", "qa_usage", {"pid": pid, "usd": usd, "kind": kind, "via": via},
          {"Prefer": "return=minimal"})
 
 
@@ -66,8 +73,8 @@ def _day_start():
     return d.isoformat()
 
 
-def count_today(cid):
-    return len(_req("GET", f"qa_usage?chat=eq.{int(cid)}&t=gte.{requests.utils.quote(_day_start())}&select=id") or [])
+def count_today(pid):
+    return len(_req("GET", f"qa_usage?pid=eq.{pid}&t=gte.{requests.utils.quote(_day_start())}&select=id") or [])
 
 
 def friend_spend_month():
