@@ -59,8 +59,7 @@ def seg_line(sg, now):
     a = "עכשיו" if sg["start"] <= now else f"{sg['start']:%H:%M}"
     b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
     extra = " · 📡" if sg["radar"] and sg["show"] != "none" else (
-        f" · {T.chance_text(sg['chance'])} - {R.chance_action(sg['chance'], sg['show'])}"
-        if sg["show"] != "none" and sg["chance"] is not None else "")
+        f" · {T.chance_text(sg['chance'])}" if sg["show"] != "none" and sg["chance"] is not None else "")
     note = f"\n      <i>{e(' · '.join(sg['notes']))}</i>" if sg["notes"] else ""
     return f"<code>{a}-{b}</code> {icon} {e(T.seg_text(sg))}{extra}{note}"
 

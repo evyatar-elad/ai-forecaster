@@ -312,7 +312,7 @@ def summary(hours, rad, now):
     rep = (rad or {}).get("report")
     if rep:
         word = {"heavy": "יורד גשם חזק", "light": "יורד קצת גשם", "dry": "יבש"}[rep["kind"]]
-        out["radar"] = (f"👤 דיווחת ב-{_local(rep['t']):%H:%M}: {word} (גובר על המכ\"ם לחצי שעה) · " + out["radar"])
+        out["radar"] = (f"👤 כתבת ב-{_local(rep['t']):%H:%M}: {word} · " + out["radar"])
     near_rain = (not wet_now and rad and not stale and not rep
                  and ((rad.get("near") or 0) >= 0.5 or (rad.get("nearest_km") or 99) <= 2))
     # --- headline + forecast line ---
@@ -365,7 +365,7 @@ def summary(hours, rad, now):
                     seen = (f" · המכ\"ם כבר רואה גשם במרחק {km:.0f} ק\"מ" if km is not None and km <= 60
                             else " · המכ\"ם עוד לא רואה אותו")
                 out["fc"] = (f"🤖 תחזית: {R.rain_phrase(h['show'], h['on_off'])} {_from(h['t'], now)}, "
-                             f"{chance_text(ch)} - {R.chance_action(ch, h['show'])}{seen}")
+                             f"{chance_text(ch)}{seen}")
                 break
             if wet_end and h["show"] == "none":
                 out["fc"] = f"🤖 תחזית: הגשם צפוי להיגמר בערך {'ב' if _when(h['t'], now) == 'חצות' else 'ב-'}{_when(h['t'], now)}"

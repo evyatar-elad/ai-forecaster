@@ -268,10 +268,8 @@ class Bot:
                 rep_kind = c.split(":")[-1]
             elif not c.startswith("/"):
                 rep_kind = messages.report_from_text(raw)
-            if rep_kind:
+            if rep_kind:     # if he mentions it, use it quietly (no reporting duty, no buttons)
                 self.record_report(rep_kind, now)
-                if c.startswith("#btn:") or len(raw) < 40:   # a plain report needs no AI answer
-                    continue
             if c.startswith("#btn:"):
                 continue
             if c in ("/start", "/help", "עזרה"):
@@ -281,7 +279,7 @@ class Bot:
                 if not self.an:
                     telegram.send(st, "רגע, אוסף נתונים (מכ\"ם ומודלים)... נסה שוב בעוד 2-3 דקות.")
                 else:
-                    telegram.send(st, self.brief(now, "now"), buttons=True)
+                    telegram.send(st, self.brief(now, "now"))
             elif c == "/alerts":
                 order = ["smart", "all", "off"]
                 cur = st.get("alert_mode", "smart")
@@ -339,12 +337,6 @@ class Bot:
                         self.radar_factor())
         if an:
             self.an = an
-        word = {"heavy": "יורד גשם חזק", "light": "יורד קצת גשם", "dry": "יבש"}[kind]
-        radar_saw = (f"המכ\"ם ראה מעל מרכז ת\"א {render.RAIN[render.rate_key(rad.get('rate') or 0)][0]}"
-                     f" ובסביבה עד {render.RAIN[render.rate_key(rad.get('near') or 0)][0]}") if rad else ""
-        telegram.send(st, f"✅ תודה, רשמתי ש{word} אצלך ({now:%H:%M}). {radar_saw}.\n"
-                          "בחצי השעה הקרובה הבוט יסמוך על הדיווח שלך, והוא נשמר כדי ללמוד כמה המכ\"ם טועה.\n\n"
-                      + self.brief(now, "now"), buttons=True)
 
     def answer_free_text(self, text, now):
         st = self.state
@@ -380,7 +372,7 @@ class Bot:
         today = now.strftime("%Y-%m-%d")
         hm = now.hour * 60 + now.minute
         if (st.get("morning") != today and config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60):
-            if telegram.send(st, self.brief(now, "morning"), silent=True, buttons=True):
+            if telegram.send(st, self.brief(now, "morning"), silent=True):
                 st["morning"] = today
         if st.get("evening") != today and config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60:
             if telegram.send(st, self.brief(now, "evening"), silent=True):
@@ -436,7 +428,7 @@ class Bot:
             alerts = self._safe("alerts", messages.check_alerts, self.radar, self.an, self.state, now) or []
             for text, sound in alerts:
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
-                              silent=not sound, buttons=True)
+                              silent=not sound)
         if self.an:
             self._safe("briefs", self.step_briefs, now)
             self._safe("page", self.build_page, now)
