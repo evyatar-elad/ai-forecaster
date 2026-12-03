@@ -9,6 +9,7 @@ committed to main."""
 import argparse
 import html
 import json
+import secrets
 import os
 import shutil
 import subprocess
@@ -19,7 +20,7 @@ from datetime import datetime
 
 import requests
 
-from . import ai, analysis, config, ims, maps, messages, models, page, radar, render, telegram, verify
+from . import ai, analysis, config, db, ims, maps, messages, models, page, radar, render, telegram, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -110,8 +111,8 @@ class Bot:
         self.outlook = load(os.path.join(DATA, "outlook.json"), None)
         self.ims = None
         self.verify = load(os.path.join(DATA, "verification.json"), None)
-        self.users = load(USERS, {})          # friends: chat id -> record
-        config.set_user_places(self.users)
+        self.users = {}                       # friends: chat id -> record (Supabase or local file)
+        self.sync_users()
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
 
@@ -253,7 +254,7 @@ class Bot:
             st["ai_error"] = f"{now:%d/%m %H:%M}: {meta}"
 
     def setup_telegram(self):
-        ver = 4
+        ver = 5
         if not self.state.get("tg_user"):
             me = telegram.call("getMe")
             if me:
@@ -330,6 +331,8 @@ class Bot:
                 st["show_more"] = not st.get("show_more")
                 telegram.send(st, "גבעתיים ואור יהודה: " + ("מופיעות בתחזיות" if st["show_more"]
                                                              else "לא מופיעות בתחזיות (רק בדף, בהרחבה)"))
+            elif c in ("/site", "/start site"):
+                telegram.send(st, f"📱 הקישור האישי שלך לאתר (עם צ'ט): {self.site_link(str(st.get('tg_chat')), owner=True)}")
             elif c == "/users":
                 telegram.send(st, self.users_text())
             elif c == "/ai":
@@ -347,10 +350,61 @@ class Bot:
         rows += [[{"text": n} for n in names[i:i + 2]] for i in range(0, len(names), 2)]
         return {"keyboard": rows, "one_time_keyboard": True, "resize_keyboard": True}
 
+    RT = ("alerts_reg", "alert_day", "alert_count", "alert_regions", "morning", "evening", "qa_day", "qa_count")
+
+    def ukey(self, cid):
+        u = self.users.get(cid) or {}
+        return f"u{u.get('page') or cid}"
+
+    def sync_users(self):
+        """reload friends (the site may have changed a home or alerts), keep runtime fields."""
+        rt = self.state.setdefault("rt", {})
+        if db.enabled():
+            try:
+                fresh = db.load_users()
+            except Exception as ex:
+                print("users sync failed:", ex)
+                return
+            for cid, u in fresh.items():
+                u.update(rt.get(cid, {}))
+            self.users = {c: u for c, u in fresh.items() if not u.get("owner")}
+        elif not self.users:
+            self.users = load(USERS, {})
+        config.set_user_places(self.users)
+
+    def save_rt(self):
+        """runtime fields (alert state, sent briefs) stay in our own state file."""
+        rt = self.state.setdefault("rt", {})
+        for cid, u in self.users.items():
+            rt[cid] = {k: u[k] for k in self.RT if k in u}
+        if not db.enabled():
+            save(USERS, self.users)
+
+    def update_user(self, cid, patch):
+        """change profile fields (status, home, alerts...) - in Supabase if connected."""
+        self.users.setdefault(cid, {}).update(patch)
+        if db.enabled():
+            try:
+                db.merge(cid, patch)
+            except Exception as ex:
+                print("user update failed:", ex)
+        self.save_rt()
+        config.set_user_places(self.users)
+
     def save_users(self):
-        save(USERS, self.users)
+        self.save_rt()
         config.set_user_places(self.users)
         self.state["models_t"] = 0               # fetch model data for the new points
+
+    def site_link(self, cid, owner=False):
+        """a personal link to the site; the site remembers it and opens the person's page."""
+        if not db.enabled():
+            return messages.PAGE + ("" if owner else f"place-{self.ukey(cid)}.html")
+        token = secrets.token_urlsafe(24)
+        if owner:
+            db.merge(cid, {"owner": True, "status": "ok", "name": "אביתר"})
+        db.web_token(cid, token)
+        return f"{messages.PAGE}#t={token}"
 
     def users_text(self):
         if not self.users:
@@ -366,6 +420,11 @@ class Bot:
         return "\n".join(lines)
 
     def friend_spend(self):
+        if db.enabled():
+            try:
+                return db.friend_spend_month()
+            except Exception as ex:
+                print("spend failed:", ex)
         month = datetime.now(config.TZ).strftime("%Y-%m")
         try:
             hist = json.load(open(os.path.join(DATA, "ai_usage.json")))
@@ -376,7 +435,14 @@ class Bot:
 
     def decide_friend(self, cid, ok, now):
         u = self.users[cid]
-        u["status"] = "ok" if ok else "no"
+        self.update_user(cid, {"status": "ok" if ok else "no"})
+        if ok and not u.get("page"):
+            u["page"] = secrets.token_hex(8)
+            if db.enabled():
+                try:
+                    db.set_cols(cid, page=u["page"])
+                except Exception as ex:
+                    print("page key failed:", ex)
         self.save_users()
         name = html.escape(u.get("name", ""))
         if ok:
@@ -389,20 +455,19 @@ class Bot:
 
     def set_friend_place(self, cid, lat, lon, label, now):
         u = self.users[cid]
-        u["lat"], u["lon"] = round(lat, 2), round(lon, 2)
-        u["label"] = label
         u.setdefault("alert_regions", ["x"])
+        self.update_user(cid, {"lat": round(lat, 2), "lon": round(lon, 2), "label": label})
         self.save_users()
         self._safe("radar", self.step_radar)        # radar for the new point right away
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims,
                         None, self.radar_factor())
         if an:
             self.an = an
-        key = f"u{cid}"
+        key = self.ukey(cid)
         telegram.send_to(int(cid), f"👍 שמרתי: {html.escape(label)}. מעכשיו:\n"
                          "☀️ 06:30 תחזית להיום · 🌙 20:30 תחזית למחר (בשקט)\n🌧 התראה כשגשם מתקרב לבית\n"
                          "/now בכל רגע, ואפשר לשאול אותי שאלות (עד 3 ביום).\n"
-                         f'📱 הדף שלך: {messages.PAGE}place-{key}.html',
+                         f'📱 הקישור האישי שלך לאתר (פותחים פעם אחת, והאתר זוכר): {self.site_link(cid)}',
                          markup={"remove_keyboard": True})
         if self.an and key in self.an["locations"]:
             telegram.send_to(int(cid), self.brief(now, "now", key=key))
@@ -412,9 +477,8 @@ class Bot:
         u = self.users.get(cid)
         txt = (ev.get("text") or "").strip()
         if u is None:                               # a new person: ask the owner
-            self.users[cid] = {"status": "pending", "name": ev.get("name") or "?", "user": ev.get("user", ""),
-                               "t": int(time.time())}
-            self.save_users()
+            self.update_user(cid, {"status": "pending", "name": ev.get("name") or "?", "user": ev.get("user", ""),
+                                   "t": int(time.time())})
             who = html.escape(ev.get("name", "")) + (f" (@{html.escape(ev['user'])})" if ev.get("user") else "")
             telegram.send_to(self.state.get("tg_chat"), f"👋 {who} מבקש/ת להצטרף לחזאי. לאשר?",
                              markup={"inline_keyboard": [[{"text": "✅ לאשר", "callback_data": f"ok:{cid}"},
@@ -435,13 +499,15 @@ class Bot:
                 self.set_friend_place(cid, config.PRESETS[k][1], config.PRESETS[k][2],
                                       f"{txt} ({u.get('name', '')})", now)
                 return
-        key = f"u{cid}"
+        key = self.ukey(cid)
         c = txt.split("@")[0].lower()
         if u.get("lat") is None or c == "/place":
             telegram.send_to(int(cid), "איפה הבית שלך? אפשר לשלוח מיקום או לבחור אזור קרוב.",
                              markup=self.place_keyboard())
             return
-        if c in ("/start", "/help", "עזרה"):
+        if c.startswith("/start site"):
+            telegram.send_to(int(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
+        elif c in ("/start", "/help", "עזרה"):
             telegram.send_to(int(cid), messages.FRIEND_HELP)
         elif c in ("/now", "עכשיו", "מה המצב"):
             if self.an and key in self.an["locations"]:
@@ -449,20 +515,38 @@ class Bot:
             else:
                 telegram.send_to(int(cid), "רגע, אוסף נתונים לבית שלך... נסה/י שוב בעוד כמה דקות.")
         elif c == "/alerts":
-            u["alert_mode"] = "off" if u.get("alert_mode", "smart") != "off" else "smart"
-            self.save_users()
+            self.update_user(cid, {"alert_mode": "off" if u.get("alert_mode", "smart") != "off" else "smart"})
             telegram.send_to(int(cid), "התראות גשם: " + ("כבויות" if u["alert_mode"] == "off" else "פעילות"))
         elif c == "/quiet":
             nxt = now.replace(hour=6, minute=30, second=0, microsecond=0)
             if nxt <= now:
                 nxt = nxt.fromtimestamp(nxt.timestamp() + 86400, config.TZ)
-            u["quiet_until"] = int(nxt.timestamp())
-            save(USERS, self.users)
+            self.update_user(cid, {"quiet_until": int(nxt.timestamp())})
             telegram.send_to(int(cid), f"בסדר, בלי התראות עד {nxt:%H:%M}.")
+        elif c == "/site":
+            telegram.send_to(int(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
         elif c.startswith("/"):
             telegram.send_to(int(cid), messages.FRIEND_HELP)
         elif txt:
             self.answer_free_text(txt, now, cid=cid)
+
+    def step_contexts(self, now):
+        """what the site's chat needs to answer like the bot (the server has no forecast of its own)."""
+        if not db.enabled() or not self.an or not self.models:
+            return
+        if time.time() - self.state.get("ctx_t", 0) < 4 * 60:
+            return
+        fc_clean = {k: v for k, v in (self.fc or {}).items() if k not in ("tech", "_model", "days", "jlm")}
+        items = {"qa_system": ai.QA, "fc": json.dumps(fc_clean, ensure_ascii=False),
+                 "digest": analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True,
+                                              ims_data=self.ims, verify_data=self.verify),
+                 "tl:home": messages.timeline_text(self.an, self.fc, now, key="home")}
+        for cid in self.users:
+            k = self.ukey(cid)
+            if k in self.an["locations"] and self.an["locations"][k].get("outlook"):
+                items[f"tl:{k}"] = messages.timeline_text(self.an, self.fc, now, key=k)
+        db.put_contexts(items)
+        self.state["ctx_t"] = int(time.time())
 
     def radar_factor(self):
         """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
@@ -487,7 +571,7 @@ class Bot:
         """owner: up to 40 a day. friends: 3 a day each, and a shared monthly budget."""
         st = self.state if cid is None else self.users[cid]
         chat = self.state.get("tg_chat") if cid is None else int(cid)
-        key = "home" if cid is None else f"u{cid}"
+        key = "home" if cid is None else self.ukey(cid)
 
         def reply_to(m):
             return telegram.send(self.state, m) if cid is None else telegram.send_to(chat, m)
@@ -495,6 +579,11 @@ class Bot:
         if st.get("qa_day") != today:
             st["qa_day"], st["qa_count"] = today, 0
         cap = 40 if cid is None else FRIEND_QA_PER_DAY
+        if cid is not None and db.enabled():          # questions from the site count too
+            try:
+                st["qa_count"] = db.count_today(cid)
+            except Exception as ex:
+                print("count failed:", ex)
         if st["qa_count"] >= cap:
             reply_to(f"הגעת למכסת השאלות להיום ({cap}). אפשר /now בכל רגע.")
             return
@@ -515,8 +604,15 @@ class Bot:
         st["qa_count"] += 1
         hist.append({"t": int(time.time()), "q": text[:500], "a": reply[:800]})
         st["qa_hist"] = hist[-4:]
+        if db.enabled():
+            try:
+                last = json.load(open(os.path.join(DATA, "ai_usage.json")))[-1]
+                db.add_usage(cid or self.state.get("tg_chat"), last.get("usd", 0),
+                             "qa" if cid is None else "qa_friend")
+            except Exception as ex:
+                print("usage log failed:", ex)
         if cid is not None:
-            save(USERS, self.users)
+            self.update_user(cid, {"qa_hist": st["qa_hist"]})
         reply_to(html.escape(reply))
 
     def brief(self, now, kind, key="home"):
@@ -540,7 +636,7 @@ class Bot:
                 st["evening"] = today
         changed = False
         for cid, u in self.users.items():
-            key = f"u{cid}"
+            key = self.ukey(cid)
             if u.get("status") != "ok" or key not in (self.an or {}).get("locations", {}):
                 continue
             for kind, ok in (("morning", config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60),
@@ -550,7 +646,7 @@ class Bot:
                         u[kind] = today
                         changed = True
         if changed:
-            save(USERS, self.users)
+            self.save_rt()
 
     def build_page(self, now):
         if self.radar:
@@ -590,6 +686,7 @@ class Bot:
         if self.models is not None:
             self.models["outlook"] = self.outlook
         new_radar = self._safe("radar", self.step_radar)
+        self._safe("users", self.sync_users)
         self._safe("ims", self.step_ims, now)
         self._safe("verify", self.step_verify)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, self.state.get("report"),
@@ -610,7 +707,7 @@ class Bot:
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
                               silent=not sound)
             for cid, u in self.users.items():
-                key = f"u{cid}"
+                key = self.ukey(cid)
                 if u.get("status") != "ok" or key not in self.an["locations"] or key not in self.radar["locations"]:
                     continue
                 fa = self._safe("alerts", messages.check_alerts, self.radar, self.an, u, now,
@@ -619,7 +716,8 @@ class Bot:
                     telegram.send_to(int(cid), text + f'\n<a href="{messages.PAGE}place-{key}.html">מכ"ם ותחזית</a>',
                                      silent=not sound)
             if self.users:
-                save(USERS, self.users)
+                self.save_rt()
+        self._safe("contexts", self.step_contexts, now)
         if self.an:
             self._safe("briefs", self.step_briefs, now)
             self._safe("page", self.build_page, now)

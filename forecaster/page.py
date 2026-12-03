@@ -91,6 +91,14 @@ img{max-width:100%;height:auto;border-radius:10px}
 .place2{padding:10px 0;border-bottom:1px solid var(--line)} .place2:last-child{border-bottom:0}
 #tip{position:fixed;z-index:9;max-width:260px;background:var(--ink);color:var(--bg);font-size:.85rem;padding:8px 10px;border-radius:10px;display:none;pointer-events:none}
 ul{margin:6px 0;padding-inline-start:20px}
+.topbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+.tb{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;cursor:pointer}
+.pri{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.dlg input,.dlg select,.dlg textarea{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
+.dlg input[type=checkbox]{width:auto}
+.ans{white-space:pre-wrap;background:var(--bg);border-radius:12px;padding:10px;min-height:1em}
 .layout .col>.card:first-child{margin-top:0}
 .more{display:grid;grid-template-columns:1fr;gap:0}
 .ahead{margin-top:2px}
@@ -381,12 +389,35 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     gauge = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))   # shown in "how it works"
     P = ['<div id="stale">⚠️ הדף לא התעדכן כבר כמה שעות - ייתכן שיש תקלה בבוט.</div>']
     A, B, D = [], [], []      # first row: now | today's hours ; D = expanders
-    sw = ""
-    if places and len(places) > 1:
-        opts = "".join(f'<option value="{e(k)}"{" selected" if k == key else ""}>{e(lbl)}</option>' for k, lbl in places)
-        sw = (f'<label class="mute" style="display:flex;gap:6px;align-items:center">⚙️ של מי הדף '
-              f'<select id="place" style="font:inherit;border-radius:8px;padding:2px 6px">{opts}</select></label>')
-    P.append(f'<div style="display:flex;justify-content:flex-end">{sw}</div>' if sw else "")
+    presets = "".join(f'<option value="{config.PRESETS[k][1]},{config.PRESETS[k][2]}">'
+                      f'{e(config.PRESETS[k][0].replace("בית - ", ""))}</option>' for k in config.BASE_KEYS)
+    P.append(f"""<div class="topbar"><span id="hello" class="mute"></span>
+<button type="button" class="tb" id="chatBtn">💬 לשאול את החזאי</button>
+<button type="button" class="tb" id="setBtn">⚙️ הגדרות</button></div>
+<dialog id="setDlg"><form method="dialog" class="dlg">
+ <h2>⚙️ הגדרות</h2>
+ <div id="setNo"><p>כדי שהאתר יכיר אותך ויפתח על הבית שלך: לפתוח את הבוט בטלגרם ולשלוח <b>/site</b>.
+ הבוט ישלח קישור אישי. פותחים אותו פעם אחת, והאתר זוכר.</p>
+ <p><a id="botLink" href="https://t.me/{e(bot_user or '')}?start=site" target="_blank" rel="noopener">לפתוח את הבוט</a></p></div>
+ <div id="setYes" hidden>
+  <label>שם הבית<br><input id="sLabel" maxlength="40"></label>
+  <p><button type="button" id="sGeo">📍 להשתמש במיקום הנוכחי (כשאני בבית)</button></p>
+  <label>או לבחור אזור<br><select id="sPreset"><option value="">-</option>{presets}</select></label>
+  <p><label><input type="checkbox" id="sAlerts"> התראות גשם בטלגרם</label></p>
+  <p id="sMsg" class="mute"></p>
+  <button type="button" id="sSave" class="pri">לשמור</button>
+  <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
+ </div>
+ <p><button class="tb">סגירה</button></p></form></dialog>
+<dialog id="chatDlg"><form method="dialog" class="dlg">
+ <h2>💬 לשאול את החזאי</h2>
+ <div id="chatNo"><p>הצ'ט פתוח למי שהתחבר עם הקישור האישי מהבוט (שולחים לבוט <b>/site</b>).</p></div>
+ <div id="chatYes" hidden>
+  <textarea id="q" rows="3" placeholder="למשל: אני יוצא בעוד חצי שעה לגבעתיים, אירטב?"></textarea>
+  <p><button type="button" id="ask" class="pri">לשאול</button> <span id="qLeft" class="mute"></span></p>
+  <div id="ans" class="ans"></div>
+ </div>
+ <p><button class="tb">סגירה</button></p></form></dialog>""")
     P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     if status:
@@ -560,12 +591,35 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
        el.insertAdjacentHTML('afterend','<p class="mute">⏳ השעה הזו כבר עברה - הדף מתעדכן בדקות הקרובות</p>'); }} }});
  }}
  tickAge(); setInterval(tickAge, 30000);
- var KEY={json.dumps(key)}, sel=document.getElementById('place');
+ var KEY={json.dumps(key)}, FN='https://ptjqqkuydysokdeyimbp.supabase.co/functions/v1/web', TOKEN=null, ME=null;
+ try {{ var m=location.hash.match(/t=([A-Za-z0-9_-]{{20,}})/);
+   if(m){{ localStorage.setItem('fc_token', m[1]); history.replaceState(null,'',location.pathname); }}
+   TOKEN=localStorage.getItem('fc_token'); }} catch(err) {{}}
+ function api(action, extra){{ return fetch(FN,{{method:'POST',headers:{{'Content-Type':'application/json'}},
+   body:JSON.stringify(Object.assign({{token:TOKEN, action:action}}, extra||{{}}))}}).then(function(r){{return r.json()}}); }}
  function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
- try {{ var pref=localStorage.getItem('place');
-   if(KEY=='home' && pref && pref!='home' && !location.search.match(/me=1/) && sel && sel.querySelector('option[value="'+pref+'"]')) location.replace(url(pref)); }} catch(err) {{}}
- if(sel) sel.onchange=function(){{ try {{ localStorage.setItem('place', sel.value); }} catch(err) {{}}
-   location.href = sel.value=='home' ? 'index.html?me=1' : url(sel.value); }};
+ var $=function(i){{return document.getElementById(i)}};
+ function showMe(){{ $('setNo').hidden=!!ME; $('setYes').hidden=!ME; $('chatNo').hidden=!!ME; $('chatYes').hidden=!ME;
+   if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sLabel').value=ME.label||''; $('sAlerts').checked=ME.alert_mode!='off';
+     $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }} }}
+ if(TOKEN) api('me').then(function(me){{ if(me && !me.error){{ ME=me; showMe();
+     if(me.page && me.page!=KEY) fetch(url(me.page),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(me.page)); }}); }}
+   else if(me && (me.error=='bad_token')) {{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} }} }}).catch(function(){{}});
+ showMe();
+ $('setBtn').onclick=function(){{ $('setDlg').showModal(); }};
+ $('chatBtn').onclick=function(){{ $('chatDlg').showModal(); if(ME) $('q').focus(); }};
+ var geo=null;
+ $('sGeo').onclick=function(){{ $('sMsg').textContent='מאתר מיקום...';
+   navigator.geolocation.getCurrentPosition(function(p){{ geo=[p.coords.latitude,p.coords.longitude]; $('sMsg').textContent='📍 המיקום נקלט. לשמור?'; }},
+     function(){{ $('sMsg').textContent='לא הצלחתי לקבל מיקום. אפשר לבחור אזור.'; }}); }};
+ $('sSave').onclick=function(){{ var body={{label:$('sLabel').value, alert_mode:$('sAlerts').checked?'smart':'off'}};
+   var pr=$('sPreset').value; if(geo){{body.lat=geo[0];body.lon=geo[1];}} else if(pr){{var a=pr.split(',');body.lat=+a[0];body.lon=+a[1];}}
+   $('sMsg').textContent='שומר...';
+   api('save',body).then(function(r){{ $('sMsg').textContent = r.ok ? '✅ נשמר. הדף שלך יתעדכן תוך כמה דקות.' : 'שגיאה: '+(r.error||''); }}); }};
+ $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} ME=null; TOKEN=null; showMe(); $('hello').textContent=''; }};
+ $('ask').onclick=function(){{ var q=$('q').value.trim(); if(!q) return; $('ans').textContent='חושב...';
+   api('ask',{{q:q}}).then(function(r){{ $('ans').textContent=r.answer||r.error||''; if(ME && ME.qa_left>0){{ME.qa_left--; showMe();}} }})
+   .catch(function(){{ $('ans').textContent='שגיאה בחיבור. נסה/י שוב.'; }}); }};
  function reload(){{ if(document.querySelector('details[open]:not(#radar)') || playing) return;
    location.replace(location.pathname+'?v='+Date.now()); }}
  function check(){{ fetch('version.json?'+Date.now(),{{cache:'no-store'}}).then(function(r){{return r.json()}})

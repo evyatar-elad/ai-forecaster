@@ -1,0 +1,58 @@
+name: supabase-setup
+
+# Creates/updates the tables, deploys the "web" server function and stores the
+# Anthropic key as its secret. Needs the repo secret SUPABASE_ACCESS_TOKEN.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/supabase.yml"]
+
+env:
+  PROJECT_REF: ptjqqkuydysokdeyimbp
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: check the access token
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "MISSING: repo secret SUPABASE_ACCESS_TOKEN"; exit 1; fi
+          code=$(curl -s -o /tmp/p.json -w '%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                 https://api.supabase.com/v1/projects/$PROJECT_REF)
+          echo "project lookup: HTTP $code"; head -c 300 /tmp/p.json; echo
+          [ "$code" = "200" ]
+      - name: tables
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          jq -Rs '{query: .}' supabase/schema.sql > /tmp/q.json
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST \
+                 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+                 --data @/tmp/q.json https://api.supabase.com/v1/projects/$PROJECT_REF/database/query)
+          echo "schema: HTTP $code"; head -c 500 /tmp/r.json; echo
+          [ "$code" = "201" ] || [ "$code" = "200" ]
+      - name: function secret (Anthropic key)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          jq -n --arg v "$ANTHROPIC_API_KEY" '[{name:"ANTHROPIC_API_KEY", value:$v}]' > /tmp/s.json
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST \
+                 -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+                 --data @/tmp/s.json https://api.supabase.com/v1/projects/$PROJECT_REF/secrets)
+          echo "secrets: HTTP $code"; [ "$code" = "200" ] || [ "$code" = "201" ]
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: deploy the web function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy web --project-ref $PROJECT_REF --no-verify-jwt --use-api
+      - name: smoke test
+        run: |
+          curl -s -X POST -H "Content-Type: application/json" -d '{"token":"x","action":"me"}' \
+            https://$PROJECT_REF.supabase.co/functions/v1/web; echo

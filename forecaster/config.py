@@ -33,9 +33,9 @@ def set_user_places(users):
     for k in [k for k in LOCATIONS if k not in BASE_KEYS]:
         del LOCATIONS[k]
     for cid, u in (users or {}).items():
-        if u.get("status") == "ok" and u.get("lat") is not None:
+        if u.get("status") == "ok" and u.get("lat") is not None and not u.get("owner"):
             reg = region_of(u["lat"], u["lon"])
-            LOCATIONS[f"u{cid}"] = (u.get("label") or f"הבית של {u.get('name', '')}", round(u["lat"], 2),
+            LOCATIONS[f"u{u.get('page') or cid}"] = (u.get("label") or f"הבית של {u.get('name', '')}", round(u["lat"], 2),
                                     round(u["lon"], 2), reg, 780 if reg == "jlm" else 30)
 
 # ---- Radar (RainViewer tiles, zoom 7 is the maximum of the free API) ----
