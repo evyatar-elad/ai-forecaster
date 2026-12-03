@@ -13,14 +13,14 @@ jobs:
                 curl -s -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
                   --data @/tmp/q.json https://api.supabase.com/v1/projects/$PROJECT_REF/database/query; echo; }
           echo "== auth users"; q "select created_at, last_sign_in_at, raw_app_meta_data->>'provider' p from auth.users order by created_at desc limit 5"
-          echo "== profiles"; q "select created_at, rec->>'status' st, rec->>'via' via, (chat is not null) tg, (email is not null) em from profiles order by created_at desc limit 10"
+          echo "== profiles"; q "select updated_at, rec->>'status' st, rec->>'via' via, (chat is not null) tg, (email is not null) em from profiles order by updated_at desc limit 10"
           echo "== auth config"; curl -s -H "Authorization: Bearer $T" https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth | jq '{site_url, uri_allow_list}'
           echo "== function logs"
           S=$(date -u -d '-3 hours' +%Y-%m-%dT%H:%M:%SZ); E=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           SQL="select timestamp, response.status_code, request.method from function_edge_logs cross join unnest(metadata) as m cross join unnest(m.response) as response cross join unnest(m.request) as request order by timestamp desc limit 30"
           curl -s -G -H "Authorization: Bearer $T" --data-urlencode "sql=$SQL" --data-urlencode "iso_timestamp_start=$S" --data-urlencode "iso_timestamp_end=$E" \
-            https://api.supabase.com/v1/projects/$PROJECT_REF/analytics/endpoints/logs.all | head -c 3000; echo
+            https://api.supabase.com/v1/projects/$PROJECT_REF/analytics/endpoints/logs | head -c 3000; echo
           echo "== function console"
           SQL2="select timestamp, event_message from function_logs order by timestamp desc limit 30"
           curl -s -G -H "Authorization: Bearer $T" --data-urlencode "sql=$SQL2" --data-urlencode "iso_timestamp_start=$S" --data-urlencode "iso_timestamp_end=$E" \
-            https://api.supabase.com/v1/projects/$PROJECT_REF/analytics/endpoints/logs.all | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<email>/g' | head -c 3000; echo
+            https://api.supabase.com/v1/projects/$PROJECT_REF/analytics/endpoints/logs | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<email>/g' | head -c 3000; echo
