@@ -42,7 +42,9 @@ jobs:
       - name: database key (from the Supabase access token)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_KEY_SECRET: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
+          if [ -n "$SUPABASE_SERVICE_KEY_SECRET" ]; then echo "SUPABASE_SERVICE_KEY=$SUPABASE_SERVICE_KEY_SECRET" >> "$GITHUB_ENV"; echo "using the saved database key"; exit 0; fi
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "no Supabase token - friends stay local"; exit 0; fi
           key=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN"                 "https://api.supabase.com/v1/projects/ptjqqkuydysokdeyimbp/api-keys?reveal=true"                 | jq -r '[.[] | select(.name=="service_role")][0].api_key // empty')
           if [ -n "$key" ]; then echo "::add-mask::$key"; echo "SUPABASE_SERVICE_KEY=$key" >> "$GITHUB_ENV"; echo "got the database key"; else echo "could not get the database key"; fi
