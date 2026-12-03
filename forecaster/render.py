@@ -183,17 +183,20 @@ def hour_icon(h, dt):
 
 
 def daily_icon(r):
+    """one icon per day that agrees with the numbers: rain chance first, then clouds."""
     p = r.get("p_wet")
     mm = r.get("precipitation_sum") or 0
     if p is None:
         p = 0.7 if mm >= 1 else 0.1
     if p >= 0.6:
-        return "⛈" if mm >= 15 else "🌧"
+        return "⛈" if mm >= 15 or (r.get("weather_code") or 0) >= 95 else "🌧"
     if p >= 0.3:
         return "🌦"
-    code = r.get("weather_code") or 0
-    return "☀️" if code <= 1 else ("⛅" if code <= 2 else "☁️")
-
+    cloud = r.get("cloud_cover_mean")
+    if cloud is None:                       # older data: fall back to the weather code
+        code = r.get("weather_code") or 0
+        return "☀️" if code <= 1 else ("🌤" if code <= 2 else "☁️")
+    return "☀️" if cloud < 25 else "🌤" if cloud < 50 else "⛅" if cloud < 80 else "☁️"
 
 def wear_rules(feels_min, rain_p, gust):
     if feels_min is None:

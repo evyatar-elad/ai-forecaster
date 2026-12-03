@@ -190,7 +190,7 @@ def run(session=None):
 # ---------- 10-day outlook (Tel Aviv / home) ----------
 DAILY_VARS = ["temperature_2m_max", "temperature_2m_min", "apparent_temperature_max",
               "apparent_temperature_min", "precipitation_sum", "wind_speed_10m_max",
-              "wind_gusts_10m_max", "weather_code"]
+              "wind_gusts_10m_max", "weather_code", "cloud_cover_mean", "sunshine_duration"]
 OUTLOOK_MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
 
 
@@ -208,7 +208,7 @@ def fetch_outlook(session=None, days=10):
             vals = [d.get(f"{v}_{m}", [None] * (i + 1))[i] for m in OUTLOOK_MODELS]
             vals = [x for x in vals if x is not None]
             if v == "weather_code":
-                row[v] = max(vals) if vals else None
+                row[v] = sorted(vals)[len(vals) // 2] if vals else None    # median, not the worst
             else:
                 row[v] = round(statistics.median(vals), 1) if vals else None
         row["models_mm"] = {m: d.get(f"precipitation_sum_{m}", [None] * (i + 1))[i] for m in OUTLOOK_MODELS}

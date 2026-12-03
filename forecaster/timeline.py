@@ -40,7 +40,7 @@ def _radar_segments(rad_steps, now, until):
              "rain": R.rate_key(m["max"]) if m["wet"] else "none", "on_off": m["gaps"]} for m in merged]
 
 
-def build(an, fc, now, loc="home", region="dan", n=36):
+def build(an, fc, now, loc="home", region="dan", n=48):
     """-> rows [{t, end, src, rain, show, on_off, chance, note, temp, feels, gust, cloud}]
     radar rows have exact minutes; later rows are whole hours."""
     radar = an["locations"][loc].get("radar")

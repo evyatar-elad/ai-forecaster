@@ -92,7 +92,7 @@ SCHEMA = {
         "days": {"type": "array", "description": "10-day outlook for Tel Aviv, one item per day from the daily table",
                  "items": {"type": "object", "properties": {
                      "date": {"type": "string", "description": "YYYY-MM-DD"},
-                     "text": {"type": "string", "description": "max 5 Hebrew words, e.g. 'גשם עם הפסקות' / 'נאה וחמים'"},
+                     "text": {"type": "string", "description": "max 5 Hebrew words that MATCH the numbers of that day: P(wet day) >= 60% -> say rain; 30-60% -> 'אולי גשם'; below 30% -> by clouds/sun ('שמשי', 'מעונן חלקית', 'מעונן'). Use 'נאה' only for a dry, mostly sunny day."},
                  }, "required": ["date", "text"], "additionalProperties": False}},
         "tech": {"type": "string", "description": "for the curious only, may use professional terms: the situation and which models you trusted and why, 3-5 sentences"},
     },

@@ -260,11 +260,12 @@ def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=
     ol = models_data.get("outlook") or []
     if ol:
         lines.append("\n## 10-day daily table, Tel Aviv (median of ECMWF/GFS/ICON; P = ensemble chance of >=1 mm)")
-        lines.append("date | Tmin | Tmax | feels min/max | rain mm | P(wet day) | wind max | gust max | per-model mm")
+        lines.append("date | Tmin | Tmax | feels min/max | rain mm | P(wet day) | wind max | gust max | cloud% | sun hours | per-model mm")
         for r in ol:
             lines.append(f"{r['date']} | {r['temperature_2m_min']} | {r['temperature_2m_max']} | "
                          f"{r['apparent_temperature_min']}/{r['apparent_temperature_max']} | {r['precipitation_sum']} | "
-                         f"{r.get('p_wet')} | {r['wind_speed_10m_max']} | {r['wind_gusts_10m_max']} | {r['models_mm']}")
+                         f"{r.get('p_wet')} | {r['wind_speed_10m_max']} | {r['wind_gusts_10m_max']} | {r.get('cloud_cover_mean')} | "
+                         f"{round((r.get('sunshine_duration') or 0) / 3600, 1)} | {r['models_mm']}")
     if radar_data:
         m = radar_data["motion"]
         lines.append(f"\n## Radar now ({_local(radar_data['time']):%H:%M}): wet area {radar_data['area_wet_km2']} km2 "
