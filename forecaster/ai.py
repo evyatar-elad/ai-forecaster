@@ -201,7 +201,8 @@ QA = ANALYST + """
 """ + STYLE
 
 
-def answer(question, digest_text, fc, now_str, usage_path=None, history=None, timeline_text=""):
+def answer(question, digest_text, fc, now_str, usage_path=None, history=None, timeline_text="",
+           kind="qa", asker=None):
     client = _client()
     if not client:
         return "אין לי כרגע חיבור ל-AI, אז אני לא יכול לענות על שאלות חופשיות. נסה /now."
@@ -216,14 +217,15 @@ def answer(question, digest_text, fc, now_str, usage_path=None, history=None, ti
                    f"\n\nData:\n{digest_text}\n\n"
                    + ("Earlier in this chat (oldest first):\n" + "\n".join(
                        f"Q: {h['q']}\nA: {h['a']}" for h in (history or [])) + "\n\n" if history else "")
-                   + f"ההודעה של אביתר:\n{question}"}],
+                   + (f"השואל/ת הוא/היא {asker}, חבר/ה של אביתר (לא אביתר). פנה/י אליו/ה בשמו/ה. המקום בציר הזמן הוא הבית שלו/ה.\n" if asker else "")
+                   + f"ההודעה:\n{question}"}],
     )
     t0 = time.time()
     try:
         resp = _create(client, params)
     except anthropic.APIError as e:
         return f"שגיאה זמנית בחיבור ל-AI ({e.__class__.__name__}). נסה שוב עוד כמה דקות."
-    _log_usage(resp, t0, usage_path, "qa")
+    _log_usage(resp, t0, usage_path, kind)
     if resp.stop_reason == "refusal":
         return "לא יכול לענות על זה."
     return next((b.text for b in resp.content if b.type == "text"), "").strip() or "לא הצלחתי לנסח תשובה."

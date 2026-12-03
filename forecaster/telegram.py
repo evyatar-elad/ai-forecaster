@@ -31,7 +31,8 @@ def call(method, **params):
 
 
 def poll(state, wait=0):
-    """-> list of messages from the owner. Learns the chat id. wait = long-poll seconds."""
+    """-> list of events from anyone: {chat, text, data (button), loc (lat, lon), name, user}.
+    The first person ever to write is the owner (state["tg_chat"])."""
     if not _token():
         if wait:
             import time
@@ -39,28 +40,45 @@ def poll(state, wait=0):
         return []
     res = call("getUpdates", offset=state.get("tg_offset", 0), timeout=wait,
                allowed_updates=["message", "callback_query"])
-    cmds = []
+    out = []
     for u in res or []:
         state["tg_offset"] = u["update_id"] + 1
         cq = u.get("callback_query")
-        if cq:                                 # a button under a message ("it rains here")
-            chat = ((cq.get("message") or {}).get("chat") or {}).get("id")
-            call("answerCallbackQuery", callback_query_id=cq["id"], text="תודה, נרשם")
-            if chat and chat == state.get("tg_chat") and cq.get("data"):
-                cmds.append("#btn:" + cq["data"])
+        if cq:
+            msg = cq.get("message") or {}
+            chat = (msg.get("chat") or {}).get("id")
+            call("answerCallbackQuery", callback_query_id=cq["id"])
+            if chat and cq.get("data"):
+                out.append({"chat": chat, "data": cq["data"], "text": "",
+                            "name": (cq.get("from") or {}).get("first_name", ""),
+                            "user": (cq.get("from") or {}).get("username", "")})
             continue
         msg = u.get("message") or {}
         chat = (msg.get("chat") or {}).get("id")
-        if chat is None:
+        if chat is None or (msg.get("chat") or {}).get("type") != "private":
             continue
         if not state.get("tg_chat"):
-            state["tg_chat"] = chat           # first person to talk to the bot = owner
-        if chat != state["tg_chat"]:
-            continue                          # ignore strangers
-        txt = (msg.get("text") or "").strip()
-        if txt:
-            cmds.append(txt)
-    return cmds
+            state["tg_chat"] = chat
+        frm = msg.get("from") or {}
+        ev = {"chat": chat, "text": (msg.get("text") or "").strip(), "data": None,
+              "name": frm.get("first_name", ""), "user": frm.get("username", "")}
+        if msg.get("location"):
+            ev["loc"] = (msg["location"]["latitude"], msg["location"]["longitude"])
+        if ev["text"] or ev.get("loc"):
+            out.append(ev)
+    return out
+
+
+def send_to(chat, text, silent=False, markup=None):
+    if not chat:
+        return False
+    for chunk in _chunks(text):
+        extra = {"reply_markup": markup} if markup else {}
+        ok = call("sendMessage", chat_id=chat, text=chunk, parse_mode="HTML",
+                  disable_web_page_preview=True, disable_notification=silent, **extra)
+        if ok is None:
+            return False
+    return True
 
 
 REPORT_BUTTONS = {"inline_keyboard": [[

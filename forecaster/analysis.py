@@ -175,7 +175,7 @@ def advice(outlook, rnow, hours=12):
 
 def region_rollup(outlooks, region):
     """median over the region's points, hour by hour."""
-    keys = [k for k, v in config.LOCATIONS.items() if v[3] == region]
+    keys = [k for k in config.BASE_KEYS if config.LOCATIONS[k][3] == region]
     rows = list(zip(*[outlooks[k] for k in keys]))
     out = []
     for grp in rows:
@@ -194,7 +194,7 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
     res = {"generated": int(now.timestamp()), "locations": {}, "regions": {}}
     outlooks = {}
     for k, (name, *_rest) in config.LOCATIONS.items():
-        ol = hourly_outlook(models_data["hours"][k], now) if models_data else []
+        ol = hourly_outlook(models_data["hours"][k], now) if models_data and k in models_data["hours"] else []
         outlooks[k] = ol
         obs = ((ims_data or {}).get("obs") or {}).get(k)
         rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
@@ -215,7 +215,7 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
         yest = None
         if models_data:
             key = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:00")
-            yest = next((r["temp"] for r in models_data["hours"][k] if r["t"] == key), None)
+            yest = next((r["temp"] for r in models_data["hours"].get(k, []) if r["t"] == key), None)
         res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs, "yesterday": yest,
                                "outlook": ol[:48], "advice": advice(ol, rn)}
     res["_radar_loc"] = radar_data["locations"] if radar_data else {}

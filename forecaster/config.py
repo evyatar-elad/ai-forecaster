@@ -16,6 +16,27 @@ LOCATIONS = {
     "katamon": ("ירושלים - קטמון הישנה", 31.76, 35.21, "jlm", 770),
 }
 REGIONS = {"dan": "גוש דן", "jlm": "ירושלים"}
+BASE_KEYS = list(LOCATIONS)          # the fixed points; friends' homes are added at runtime
+REGION_REP = {"dan": "home", "jlm": "givat_shaul"}
+PRESETS = {k: LOCATIONS[k] for k in BASE_KEYS}
+
+
+def region_of(lat, lon):
+    """Jerusalem or Gush Dan (all friends live in one of them)."""
+    d_tlv = (lat - 32.08) ** 2 + (lon - 34.78) ** 2
+    d_jlm = (lat - 31.78) ** 2 + (lon - 35.2) ** 2
+    return "jlm" if d_jlm < d_tlv else "dan"
+
+
+def set_user_places(users):
+    """add/refresh friends' homes: key 'u<chat id>' -> (label, lat, lon, region, elevation)."""
+    for k in [k for k in LOCATIONS if k not in BASE_KEYS]:
+        del LOCATIONS[k]
+    for cid, u in (users or {}).items():
+        if u.get("status") == "ok" and u.get("lat") is not None:
+            reg = region_of(u["lat"], u["lon"])
+            LOCATIONS[f"u{cid}"] = (u.get("label") or f"הבית של {u.get('name', '')}", round(u["lat"], 2),
+                                    round(u["lon"], 2), reg, 780 if reg == "jlm" else 30)
 
 # ---- Radar (RainViewer tiles, zoom 7 is the maximum of the free API) ----
 RADAR_ZOOM = 7

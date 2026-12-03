@@ -25,6 +25,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 SITE = os.path.join(ROOT, "site")          # built here, pushed to gh-pages
 STATE = os.path.join(DATA, "state.json")
+USERS = os.path.join(DATA, "users.json")
+FRIEND_QA_PER_DAY = 3
+FRIEND_QA_MONTH_USD = 15.0
 
 
 def load(path, default):
@@ -107,6 +110,8 @@ class Bot:
         self.outlook = load(os.path.join(DATA, "outlook.json"), None)
         self.ims = None
         self.verify = load(os.path.join(DATA, "verification.json"), None)
+        self.users = load(USERS, {})          # friends: chat id -> record
+        config.set_user_places(self.users)
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
 
@@ -259,8 +264,24 @@ class Bot:
                 self.state["tg_cmds"] = ver
 
     def handle_commands(self, now, wait=0):
-        msgs = telegram.poll(self.state, wait)
-        for raw in msgs:
+        events = telegram.poll(self.state, wait)
+        for ev in events:
+            if ev["chat"] == self.state.get("tg_chat"):
+                self.owner_event(ev, now)
+            else:
+                self.friend_event(ev, now)
+        if events:
+            save(STATE, self.state)
+
+    def owner_event(self, ev, now):
+        if ev.get("data"):                       # approve / reject a friend
+            act, _, cid = ev["data"].partition(":")
+            if act in ("ok", "no") and cid in self.users:
+                self.decide_friend(cid, act == "ok", now)
+            return
+        if not ev["text"]:
+            return
+        for raw in [ev["text"]]:
             c = raw.split("@")[0].strip().lower()
             st = self.state
             rep_kind = None
@@ -309,6 +330,8 @@ class Bot:
                 st["show_more"] = not st.get("show_more")
                 telegram.send(st, "גבעתיים ואור יהודה: " + ("מופיעות בתחזיות" if st["show_more"]
                                                              else "לא מופיעות בתחזיות (רק בדף, בהרחבה)"))
+            elif c == "/users":
+                telegram.send(st, self.users_text())
             elif c == "/ai":
                 st["force_ai"] = True
                 telegram.send(st, "מכין ניתוח חדש, זה לוקח כדקה...", silent=True)
@@ -316,8 +339,130 @@ class Bot:
                 telegram.send(st, "לא מכיר את הפקודה הזו. /help לרשימה.")
             else:
                 self.answer_free_text(raw, now)
-        if msgs:
-            save(STATE, self.state)
+
+    # ---------------- friends ----------------
+    def place_keyboard(self):
+        rows = [[{"text": "📍 לשלוח את המיקום של הבית", "request_location": True}]]
+        names = [config.PRESETS[k][0].replace("בית - ", "") for k in config.BASE_KEYS]
+        rows += [[{"text": n} for n in names[i:i + 2]] for i in range(0, len(names), 2)]
+        return {"keyboard": rows, "one_time_keyboard": True, "resize_keyboard": True}
+
+    def save_users(self):
+        save(USERS, self.users)
+        config.set_user_places(self.users)
+        self.state["models_t"] = 0               # fetch model data for the new points
+
+    def users_text(self):
+        if not self.users:
+            return "אין עדיין חברים בבוט. מי שישלח /start לבוט יגיע אליך לאישור."
+        today = datetime.now(config.TZ).strftime("%Y-%m-%d")
+        lines = ["<b>החברים בבוט</b>"]
+        for cid, u in self.users.items():
+            st = {"ok": "✅", "pending": "⏳", "no": "❌"}.get(u.get("status"), "?")
+            where = u.get("label") if u.get("lat") is not None else "בלי בית עדיין"
+            qa = u.get("qa_count", 0) if u.get("qa_day") == today else 0
+            lines.append(f"{st} {html.escape(u.get('name', ''))} - {html.escape(where or '')} · שאלות היום: {qa}")
+        lines.append(f"\nהוצאה על שאלות של חברים החודש: ${self.friend_spend():.2f} מתוך ${FRIEND_QA_MONTH_USD:.0f}")
+        return "\n".join(lines)
+
+    def friend_spend(self):
+        month = datetime.now(config.TZ).strftime("%Y-%m")
+        try:
+            hist = json.load(open(os.path.join(DATA, "ai_usage.json")))
+        except (OSError, ValueError):
+            return 0.0
+        return sum(h.get("usd", 0) for h in hist if h.get("kind") == "qa_friend"
+                   and datetime.fromtimestamp(h["t"], config.TZ).strftime("%Y-%m") == month)
+
+    def decide_friend(self, cid, ok, now):
+        u = self.users[cid]
+        u["status"] = "ok" if ok else "no"
+        self.save_users()
+        name = html.escape(u.get("name", ""))
+        if ok:
+            telegram.send(self.state, f"✅ {name} אושר/ה.")
+            telegram.send_to(int(cid), f"🎉 {name}, אביתר אישר! ברוכ/ה הבא/ה לחזאי.\n\n"
+                             "איפה הבית שלך? אפשר לשלוח מיקום (הכפתור למטה) או לבחור אזור קרוב.",
+                             markup=self.place_keyboard())
+        else:
+            telegram.send(self.state, f"❌ {name} לא אושר/ה.")
+
+    def set_friend_place(self, cid, lat, lon, label, now):
+        u = self.users[cid]
+        u["lat"], u["lon"] = round(lat, 2), round(lon, 2)
+        u["label"] = label
+        u.setdefault("alert_regions", ["x"])
+        self.save_users()
+        self._safe("radar", self.step_radar)        # radar for the new point right away
+        an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims,
+                        None, self.radar_factor())
+        if an:
+            self.an = an
+        key = f"u{cid}"
+        telegram.send_to(int(cid), f"👍 שמרתי: {html.escape(label)}. מעכשיו:\n"
+                         "☀️ 06:30 תחזית להיום · 🌙 20:30 תחזית למחר (בשקט)\n🌧 התראה כשגשם מתקרב לבית\n"
+                         "/now בכל רגע, ואפשר לשאול אותי שאלות (עד 3 ביום).\n"
+                         f'📱 הדף שלך: {messages.PAGE}place-{key}.html',
+                         markup={"remove_keyboard": True})
+        if self.an and key in self.an["locations"]:
+            telegram.send_to(int(cid), self.brief(now, "now", key=key))
+
+    def friend_event(self, ev, now):
+        cid = str(ev["chat"])
+        u = self.users.get(cid)
+        txt = (ev.get("text") or "").strip()
+        if u is None:                               # a new person: ask the owner
+            self.users[cid] = {"status": "pending", "name": ev.get("name") or "?", "user": ev.get("user", ""),
+                               "t": int(time.time())}
+            self.save_users()
+            who = html.escape(ev.get("name", "")) + (f" (@{html.escape(ev['user'])})" if ev.get("user") else "")
+            telegram.send_to(self.state.get("tg_chat"), f"👋 {who} מבקש/ת להצטרף לחזאי. לאשר?",
+                             markup={"inline_keyboard": [[{"text": "✅ לאשר", "callback_data": f"ok:{cid}"},
+                                                          {"text": "❌ לא", "callback_data": f"no:{cid}"}]]})
+            telegram.send_to(int(cid), f"היי {html.escape(ev.get('name', ''))}! זה החזאי האישי של אביתר. "
+                             "שלחתי לו בקשה לאשר אותך, ואעדכן כאן כשיאשר.")
+            return
+        if u.get("status") == "pending":
+            telegram.send_to(int(cid), "עוד ממתין לאישור של אביתר 🙂")
+            return
+        if u.get("status") != "ok":
+            return
+        if ev.get("loc"):
+            self.set_friend_place(cid, ev["loc"][0], ev["loc"][1], f"הבית של {u.get('name', '')}", now)
+            return
+        for k in config.BASE_KEYS:                  # chose a preset area
+            if txt == config.PRESETS[k][0].replace("בית - ", ""):
+                self.set_friend_place(cid, config.PRESETS[k][1], config.PRESETS[k][2],
+                                      f"{txt} ({u.get('name', '')})", now)
+                return
+        key = f"u{cid}"
+        c = txt.split("@")[0].lower()
+        if u.get("lat") is None or c == "/place":
+            telegram.send_to(int(cid), "איפה הבית שלך? אפשר לשלוח מיקום או לבחור אזור קרוב.",
+                             markup=self.place_keyboard())
+            return
+        if c in ("/start", "/help", "עזרה"):
+            telegram.send_to(int(cid), messages.FRIEND_HELP)
+        elif c in ("/now", "עכשיו", "מה המצב"):
+            if self.an and key in self.an["locations"]:
+                telegram.send_to(int(cid), self.brief(now, "now", key=key))
+            else:
+                telegram.send_to(int(cid), "רגע, אוסף נתונים לבית שלך... נסה/י שוב בעוד כמה דקות.")
+        elif c == "/alerts":
+            u["alert_mode"] = "off" if u.get("alert_mode", "smart") != "off" else "smart"
+            self.save_users()
+            telegram.send_to(int(cid), "התראות גשם: " + ("כבויות" if u["alert_mode"] == "off" else "פעילות"))
+        elif c == "/quiet":
+            nxt = now.replace(hour=6, minute=30, second=0, microsecond=0)
+            if nxt <= now:
+                nxt = nxt.fromtimestamp(nxt.timestamp() + 86400, config.TZ)
+            u["quiet_until"] = int(nxt.timestamp())
+            save(USERS, self.users)
+            telegram.send_to(int(cid), f"בסדר, בלי התראות עד {nxt:%H:%M}.")
+        elif c.startswith("/"):
+            telegram.send_to(int(cid), messages.FRIEND_HELP)
+        elif txt:
+            self.answer_free_text(txt, now, cid=cid)
 
     def radar_factor(self):
         """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
@@ -338,34 +483,50 @@ class Bot:
         if an:
             self.an = an
 
-    def answer_free_text(self, text, now):
-        st = self.state
+    def answer_free_text(self, text, now, cid=None):
+        """owner: up to 40 a day. friends: 3 a day each, and a shared monthly budget."""
+        st = self.state if cid is None else self.users[cid]
+        chat = self.state.get("tg_chat") if cid is None else int(cid)
+        key = "home" if cid is None else f"u{cid}"
+
+        def reply_to(m):
+            return telegram.send(self.state, m) if cid is None else telegram.send_to(chat, m)
         today = now.strftime("%Y-%m-%d")
         if st.get("qa_day") != today:
             st["qa_day"], st["qa_count"] = today, 0
-        if st["qa_count"] >= 40:
-            telegram.send(st, "הגעתי למכסת השאלות להיום (40). אפשר /now.")
+        cap = 40 if cid is None else FRIEND_QA_PER_DAY
+        if st["qa_count"] >= cap:
+            reply_to(f"הגעת למכסת השאלות להיום ({cap}). אפשר /now בכל רגע.")
             return
-        if not self.an or not self.models:
-            telegram.send(st, "עוד אין לי נתונים, נסה בעוד כמה דקות.")
+        if cid is not None and self.friend_spend() >= FRIEND_QA_MONTH_USD:
+            reply_to("השאלות החופשיות נגמרו לחודש הזה 🙂 אפשר /now בכל רגע.")
             return
-        telegram.call("sendChatAction", chat_id=st.get("tg_chat"), action="typing")
+        if not self.an or not self.models or key not in self.an["locations"]:
+            reply_to("עוד אין לי נתונים, נסה/י בעוד כמה דקות.")
+            return
+        telegram.call("sendChatAction", chat_id=chat, action="typing")
         digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True, ims_data=self.ims, verify_data=self.verify)
-        # short memory: the last exchanges of the past 2 hours, for follow-up questions
         hist = [h for h in st.get("qa_hist", []) if time.time() - h["t"] < 2 * 3600][-4:]
         reply = ai.answer(text, digest, self.fc, now.strftime("%A %d/%m/%Y %H:%M"),
                           usage_path=os.path.join(DATA, "ai_usage.json"), history=hist,
-                          timeline_text=messages.timeline_text(self.an, self.fc, now))
+                          timeline_text=messages.timeline_text(self.an, self.fc, now, key=key),
+                          kind="qa" if cid is None else "qa_friend",
+                          asker=None if cid is None else st.get("name"))
         st["qa_count"] += 1
         hist.append({"t": int(time.time()), "q": text[:500], "a": reply[:800]})
         st["qa_hist"] = hist[-4:]
-        telegram.send(st, html.escape(reply))
+        if cid is not None:
+            save(USERS, self.users)
+        reply_to(html.escape(reply))
 
-    def brief(self, now, kind):
+    def brief(self, now, kind, key="home"):
+        ai_t = (self.state.get("ai_meta") or {}).get("t", 0)
+        if key != "home":
+            return messages.brief(self.an, self.fc, now, kind, ai_t=ai_t, key=key,
+                                  title=config.LOCATIONS[key][0], page=f"{messages.PAGE}place-{key}.html")
         return messages.brief(self.an, self.fc, now, kind, ims=self.ims,
                               show_jlm="jlm" in self.state.get("alert_regions", ["dan"]),
-                              show_more=bool(self.state.get("show_more")),
-                              ai_t=(self.state.get("ai_meta") or {}).get("t", 0))
+                              show_more=bool(self.state.get("show_more")), ai_t=ai_t)
 
     def step_briefs(self, now):
         st = self.state
@@ -377,6 +538,19 @@ class Bot:
         if st.get("evening") != today and config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60:
             if telegram.send(st, self.brief(now, "evening"), silent=True):
                 st["evening"] = today
+        changed = False
+        for cid, u in self.users.items():
+            key = f"u{cid}"
+            if u.get("status") != "ok" or key not in (self.an or {}).get("locations", {}):
+                continue
+            for kind, ok in (("morning", config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60),
+                             ("evening", config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60)):
+                if ok and u.get(kind) != today:
+                    if telegram.send_to(int(cid), self.brief(now, kind, key=key), silent=True):
+                        u[kind] = today
+                        changed = True
+        if changed:
+            save(USERS, self.users)
 
     def build_page(self, now):
         if self.radar:
@@ -385,9 +559,15 @@ class Bot:
         static = os.path.join(ROOT, "static")
         if os.path.isdir(static):
             shutil.copytree(static, SITE, dirs_exist_ok=True)
-        page.build(os.path.join(SITE, "index.html"), self.an, self.fc, self.state.get("ai_meta"),
-                   self.radar, now, self.status, outlook_days=self.outlook, ims=self.ims,
-                   bot_user=self.state.get("tg_user"), verify_data=self.verify)
+        places = [("home", "מרכז ת\"א (אביתר)")] + [
+            (k, config.LOCATIONS[k][0]) for k in config.LOCATIONS
+            if k.startswith("u") and k in self.an["locations"] and self.an["locations"][k].get("outlook")]
+        for key, _lbl in places:
+            name = "index.html" if key == "home" else f"place-{key}.html"
+            self._safe("page " + key, page.build, os.path.join(SITE, name), self.an, self.fc,
+                       self.state.get("ai_meta"), self.radar, now, self.status, outlook_days=self.outlook,
+                       ims=self.ims, bot_user=self.state.get("tg_user"), verify_data=self.verify,
+                       key=key, places=places)
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
@@ -429,6 +609,17 @@ class Bot:
             for text, sound in alerts:
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
                               silent=not sound)
+            for cid, u in self.users.items():
+                key = f"u{cid}"
+                if u.get("status") != "ok" or key not in self.an["locations"] or key not in self.radar["locations"]:
+                    continue
+                fa = self._safe("alerts", messages.check_alerts, self.radar, self.an, u, now,
+                                {"x": [key]}, {"x": "בבית"}) or []
+                for text, sound in fa:
+                    telegram.send_to(int(cid), text + f'\n<a href="{messages.PAGE}place-{key}.html">מכ"ם ותחזית</a>',
+                                     silent=not sound)
+            if self.users:
+                save(USERS, self.users)
         if self.an:
             self._safe("briefs", self.step_briefs, now)
             self._safe("page", self.build_page, now)

@@ -366,14 +366,27 @@ def scores_html(v):
             '<p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p>')
 
 
-def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims=None, bot_user=None, verify_data=None):
+def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims=None, bot_user=None, verify_data=None,
+          key="home", places=None):
+    """places: [(key, label)] for the "whose page" switch (saved in the browser)."""
     fc = fc or R.rule_forecast(an, now)
-    loc = an["locations"]["home"]
+    loc = an["locations"][key]
+    region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
+    title = "מרכז ת\"א" if key == "home" else config.LOCATIONS[key][0]
+    # Jerusalem homes: the forecaster's Jerusalem texts (its hourly part is 24 h)
+    txt = fc if region == "dan" else {**fc, "today": (fc.get("jlm") or {}).get("today", ""),
+                                      "tomorrow": (fc.get("jlm") or {}).get("tomorrow", "")}
     rad = loc.get("radar")
-    hours = T.build(an, fc, now)
+    hours = T.build(an, fc, now, loc=key, region=region)
     gauge = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))   # shown in "how it works"
     P = ['<div id="stale">⚠️ הדף לא התעדכן כבר כמה שעות - ייתכן שיש תקלה בבוט.</div>']
     A, B, D = [], [], []      # first row: now | today's hours ; D = expanders
+    sw = ""
+    if places and len(places) > 1:
+        opts = "".join(f'<option value="{e(k)}"{" selected" if k == key else ""}>{e(lbl)}</option>' for k, lbl in places)
+        sw = (f'<label class="mute" style="display:flex;gap:6px;align-items:center">⚙️ של מי הדף '
+              f'<select id="place" style="font:inherit;border-radius:8px;padding:2px 6px">{opts}</select></label>')
+    P.append(f'<div style="display:flex;justify-content:flex-end">{sw}</div>' if sw else "")
     P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     if status:
@@ -395,8 +408,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
         if win_today and win_today[0][2]:
             until = f" עד {T.fmt_window(win_today[0][0], win_today[0][1]).split('-')[1]}"
         pill = f'<span class="pill ok">🚲 עכשיו אפשר לרכוב{until}</span>'
-    key = h0.get("show", "none")
-    icon = R.RAIN[key][1] if key != "none" else R.hour_icon({"p": 0, "mm": 0, "cloud": h0.get("cloud")}, now)
+    rkey = h0.get("show", "none")
+    icon = R.RAIN[rkey][1] if rkey != "none" else R.hour_icon({"p": 0, "mm": 0, "cloud": h0.get("cloud")}, now)
     feels = ""
     if h0.get("feels") is not None:
         feels = f"מרגיש {h0['feels']:.0f}°"
@@ -414,16 +427,16 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
               f"{abs(d)}° {'חם' if d > 0 else 'קר'} יותר מאתמול בשעה הזו")
     deg = f"{h0['temp']:.0f}°" if h0.get("temp") is not None else ""
     if rad and radar_data:
-        series = [radar_data["locations"]["home"]["past"][-1]] + radar_data["locations"]["home"]["future"]
+        series = [radar_data["locations"][key]["past"][-1]] + radar_data["locations"][key]["future"]
         radar_wet = rad["raining"] or any((f["rate"] or 0) >= 0.2 for f in series if f["t"] >= rad.get("now_t", 0))
-        chart = now_bars(radar_data["locations"]["home"], rad) if radar_wet else next_rain_bars(hours, now)
+        chart = now_bars(radar_data["locations"][key], rad) if radar_wet else next_rain_bars(hours, now)
     else:
         chart = next_rain_bars(hours, now)
     ride = ""
     if win_today:
         ride = (f'<div class="dayh">🚲 מתי לרכוב היום</div>{ride_bar(win_today, "עכשיו")}')
     lau = R.laundry(loc["outlook"], now)
-    A.append(f'<section class="card hero o1"><div class="place">📍 מרכז ת"א · {R.day_label(now, now)} · '
+    A.append(f'<section class="card hero o1"><div class="place">📍 {e(title)} · {R.day_label(now, now)} · '
              f'<span id="clock">{now:%H:%M}</span></div>'
              f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'
              f'<span class="fl">{feels}<br>{e(temps)}{("<br>" + e(vs)) if vs else ""}</span></div>'
@@ -439,19 +452,19 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     # today's remaining hours (at least the next 8), split over two columns on desktop
     end_today = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     until = max(end_today, now + timedelta(hours=8))
-    rel_t = R.rel_for(fc, "today")
+    rel_t = R.rel_for(fc, "today") if region == "dan" else None
     relh = ""
     if rel_t:
         dots, word = R.REL[rel_t["level"]]
         relh = (f'<div class="rel"><span class="dots">{dots}</span>'
                 f'<span><b>כמה בטוחה התחזית להיום: {word}</b> - {e(rel_t["text"])}</span></div>')
     B.append('<section class="card o2 today-hours"><h2>🕐 היום, שעה אחרי שעה</h2>'
-             + (f'<p class="lead">{e(fc["today"])}</p>' if ai_fresh and fc.get("today") else "")
+             + (f'<p class="lead">{e(txt["today"])}</p>' if ai_fresh and txt.get("today") else "")
              + hour_cards(hours, now, until)
              + '<p class="mute" style="margin:8px 0">📡 = לפי המכ"ם (השעתיים הקרובות) · 🤖 = לפי החזאי. '
                'האחוז = הסיכוי שיירד גשם באותה שעה, ומה כדאי לעשות.</p>'
              + ride + relh
-             + f'<details style="margin-top:8px"><summary class="mute">מה אומרות תוכנות החיזוי השונות</summary>{models_html(an["regions"]["dan"]["outlook"])}</details>'
+             + f'<details style="margin-top:8px"><summary class="mute">מה אומרות תוכנות החיזוי השונות</summary>{models_html(an["regions"][region]["outlook"])}</details>'
              + legend() + '</section>')
 
     # ================= TOMORROW + DAYS AHEAD (second row) =================
@@ -463,14 +476,14 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
         gg = [h["gust"] for h in rows_t if h.get("gust") is not None]
         tline = (f"🌡 {min(tt2):.0f}-{max(tt2):.0f}°" + (f" · 💨 {R.wind_word(max(gg))}" if gg and max(gg) >= 20 else "")) if tt2 else ""
         win_t = T.ride_windows(hours, 1, now)
-        rel_m = R.rel_for(fc, "tomorrow")
+        rel_m = R.rel_for(fc, "tomorrow") if region == "dan" else None
         relm = ""
         if rel_m:
             dots, word = R.REL[rel_m["level"]]
             relm = (f'<div class="rel" style="margin-top:10px"><span class="dots">{dots}</span>'
                     f'<span><b>כמה בטוחה התחזית למחר: {word}</b> - {e(rel_m["text"])}</span></div>')
         E.append(f'<section class="card o3 tomorrow"><h2>📆 {R.day_label(tday, now)}</h2>'
-                 + (f'<p class="lead">{e(fc["tomorrow"])}</p>' if ai_fresh and fc.get("tomorrow") else "")
+                 + (f'<p class="lead">{e(txt["tomorrow"])}</p>' if ai_fresh and txt.get("tomorrow") else "")
                  + (f'<p class="sub" style="margin-bottom:8px">{e(tline)}</p>' if tline else "")
                  + seg_rows(tmr, now)
                  + (f'<div class="dayh">🚲 מתי לרכוב מחר</div>{ride_bar(win_t)}' if win_t else "")
@@ -547,6 +560,12 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
        el.insertAdjacentHTML('afterend','<p class="mute">⏳ השעה הזו כבר עברה - הדף מתעדכן בדקות הקרובות</p>'); }} }});
  }}
  tickAge(); setInterval(tickAge, 30000);
+ var KEY={json.dumps(key)}, sel=document.getElementById('place');
+ function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
+ try {{ var pref=localStorage.getItem('place');
+   if(KEY=='home' && pref && pref!='home' && !location.search.match(/me=1/) && sel && sel.querySelector('option[value="'+pref+'"]')) location.replace(url(pref)); }} catch(err) {{}}
+ if(sel) sel.onchange=function(){{ try {{ localStorage.setItem('place', sel.value); }} catch(err) {{}}
+   location.href = sel.value=='home' ? 'index.html?me=1' : url(sel.value); }};
  function reload(){{ if(document.querySelector('details[open]:not(#radar)') || playing) return;
    location.replace(location.pathname+'?v='+Date.now()); }}
  function check(){{ fetch('version.json?'+Date.now(),{{cache:'no-store'}}).then(function(r){{return r.json()}})

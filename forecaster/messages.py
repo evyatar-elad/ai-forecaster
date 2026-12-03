@@ -42,6 +42,17 @@ HELP = """שלום! אני החזאי של אביתר 🌦
 • מה ללבוש מחר בערב בירושלים?
 • מתי הכי כדאי לחזור הביתה היום?"""
 
+FRIEND_HELP = """זה החזאי האישי של אביתר 🌦
+☀️ 06:30 תחזית להיום ו-🌙 20:30 למחר (בשקט)
+🌧 התראה כשגשם מתקרב לבית שלך
+
+/now - מה קורה עכשיו
+/alerts - התראות גשם: הפעלה/כיבוי
+/quiet - שקט עד הבוקר
+/place - לשנות את המיקום של הבית
+
+אפשר גם לשאול אותי חופשי (עד 3 שאלות ביום), למשל: "מתי כדאי לצאת לטיול היום?\""""
+
 MODE_HE = {
     "smart": "🧠 חכמות: רק כשגשם מתחיל אחרי שעה וחצי יבשה, כשגשם חזק מתקרב, וכשגשם ארוך נגמר. "
              "עד 6 ביום, אף פעם לא בלילה (22:30-06:30).",
@@ -80,26 +91,30 @@ def report_from_text(text):
     return None
 
 
-def timeline_text(an, fc, now):
+def timeline_text(an, fc, now, key="home"):
     """plain-text official timeline (what the page shows), for the Q&A model."""
     import re
     fc = fc or R.rule_forecast(an, now)
-    hours = T.build(an, fc, now)
-    sm = T.summary(hours, an["locations"]["home"].get("radar"), now)
+    region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
+    hours = T.build(an, fc, now, loc=key, region=region)
+    sm = T.summary(hours, an["locations"][key].get("radar"), now)
     lines = [f"עכשיו ({now:%H:%M}): {sm['head']}", sm["radar"], sm["fc"]]
     for sg in T.segments(hours):
         lines.append(re.sub(r"<[^>]+>", "", seg_line(sg, now)).replace("&quot;", '"'))
     ok, no = T.windows_text(T.ride_windows(hours, 0, now))
+    lines.insert(0, f"המקום: {config.LOCATIONS[key][0]}")
     lines.append(f"רכיבה היום: {', '.join(ok) or 'אין'}; אוטובוס: {', '.join(no) or '-'}")
     return "\n".join(lines)
 
 
-def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False, ai_t=0):
-    """kind: morning | evening | now. Everything comes from timeline.build."""
+def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False, ai_t=0,
+          key="home", title="מרכז ת\"א", page=PAGE):
+    """kind: morning | evening | now. Everything comes from timeline.build for place `key`."""
     fc = fc or R.rule_forecast(an, now)
-    hours = T.build(an, fc, now)
-    loc = an["locations"]["home"]
-    out = [f"<b>🌦 מרכז ת\"א · {R.day_short(now)} {now:%H:%M}</b>"]
+    region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
+    hours = T.build(an, fc, now, loc=key, region=region)
+    loc = an["locations"][key]
+    out = [f"<b>🌦 {e(title)} · {R.day_short(now)} {now:%H:%M}</b>"]
     if fc.get("_rules"):
         out.append("<i>(בלי ניתוח AI כרגע - לפי המודלים והמכ\"ם)</i>")
     if kind != "evening":
@@ -156,7 +171,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
             out.append(f"⛰ <b>ירושלים עכשיו:</b> {e(T.now_sentence(jr, now))}")
         if jl:
             out.append(f"⛰ <b>ירושלים{' מחר' if kind == 'evening' else ''}:</b> {e(jl)}")
-    out.append(f'\n<a href="{PAGE}">📱 הדף המלא</a>')
+    out.append(f'\n<a href="{page}">📱 הדף המלא</a>')
     return "\n".join(out)
 
 
@@ -181,8 +196,8 @@ def quiet_hours(now):
     return hm >= 22 * 60 + 30 or hm < 6 * 60 + 30
 
 
-def check_alerts(radar_data, an, state, now):
-    """-> list of (text, with_sound)."""
+def check_alerts(radar_data, an, state, now, points=None, names=None):
+    """-> list of (text, with_sound). state = the owner's state, or one friend's record."""
     if not radar_data:
         return []
     now_ts = int(now.timestamp())
@@ -192,10 +207,12 @@ def check_alerts(radar_data, an, state, now):
     today = now.strftime("%Y-%m-%d")
     if state.get("alert_day") != today:
         state["alert_day"], state["alert_count"] = today, 0
-    regs = set(state.get("alert_regions", ["dan"]))
+    points = points or ALERT_POINTS
+    names = names or ALERT_NAME
+    regs = set(state.get("alert_regions", list(points)[:1]))
     allst = state.setdefault("alerts_reg", {})
     out = []
-    for reg, keys in ALERT_POINTS.items():
+    for reg, keys in points.items():
         st = allst.setdefault(reg, {"wet": False, "wet_since": 0, "last_wet": 0,
                                     "last_start": 0, "last_heavy": 0, "last_any": 0})
         wet_now, starts = False, []
@@ -219,7 +236,7 @@ def check_alerts(radar_data, an, state, now):
         if reg not in regs or mode == "off" or quiet_hours(now):
             continue
         capped = mode == "smart" and state["alert_count"] >= 6
-        where = ALERT_NAME[reg]
+        where = names[reg]
         if ended:
             dur = (st["last_wet"] - st["wet_since"]) / 60
             soon = any(t - now_ts < 60 * 60 for t, _, _ in starts)

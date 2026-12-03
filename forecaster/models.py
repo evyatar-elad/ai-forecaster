@@ -73,8 +73,16 @@ def fetch_deterministic(session=None):
     return out
 
 
+def _coords_base():
+    keys = list(config.BASE_KEYS)
+    return (keys, ",".join(str(config.LOCATIONS[k][1]) for k in keys),
+            ",".join(str(config.LOCATIONS[k][2]) for k in keys),
+            ",".join(str(config.LOCATIONS[k][4]) for k in keys))
+
+
 def fetch_ensemble(session=None):
-    keys, lats, lons, elev = _coords()
+    # ensembles are heavy: only the fixed points; friends use their region's ensemble
+    keys, lats, lons, elev = _coords_base()
     out = {k: {} for k in keys}
     for m in config.ENS_MODELS:
         try:
@@ -136,7 +144,8 @@ def summarize(det, ens):
     """Per location, per hour: model spread + ensemble probabilities."""
     out = {}
     for k, d in det.items():
-        probs = _hour_probs(ens.get(k, {}), None)
+        rep = config.REGION_REP[config.LOCATIONS[k][3]] if k in config.LOCATIONS else "home"
+        probs = _hour_probs(ens.get(k) or ens.get(rep, {}), None)
         hours = []
         for i, t in enumerate(d["time"]):
             row = {"t": t, "precip": {}, "n_wet": 0, "n": 0}
