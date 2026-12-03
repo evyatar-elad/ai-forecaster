@@ -86,6 +86,15 @@ def laundry(outlook, now):
     return f"🧺 כביסה {lab}- תתייבש לאט (מעונן או לח)"
 
 
+def umbrella_word(p):
+    """umbrella only (no riding advice) - for Telegram lines."""
+    if p >= 60:
+        return "☂️ מטריה"
+    if p >= 30:
+        return "🌂 מטריה בתיק"
+    return ""
+
+
 def chance_action(p, rain="light"):
     """what to do with this chance of rain (research: say what it means for you)."""
     heavy = rain in ("moderate", "heavy", "violent")
