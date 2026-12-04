@@ -19,7 +19,7 @@ from . import config
 
 API = "https://api.rainviewer.com/public/weather-maps.json"
 COLOR_SCHEME = 2  # "Universal Blue"; the free API serves only this scheme
-TILE = 256
+TILE = 512          # 512 px tiles at zoom 7 = ~0.5 km per pixel (real detail, not upscaled)
 UA = {"User-Agent": "ai-forecaster/1.0 (personal weather bot)"}
 
 
