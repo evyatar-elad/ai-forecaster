@@ -248,5 +248,21 @@ def radar_compare(data_dir, start=None):
         for c in src.values():
             d = c["hit"] + c["miss"] + c["fa"]
             c["csi"] = round(100 * c["hit"] / d) if d else None
-    return {"start": int(start), "end": int(start) + 30 * 86400, "wet": wet,
+    # at the owner's home: what each radar said, side by side, with his own reports
+    home_rv = {}
+    for r in _jsonl(data_dir, "radar"):
+        if r["t"] >= start - 3600 and r.get("home"):
+            home_rv[r["t"] // 600 * 600] = r["home"][0]
+    reps = [r for r in _jsonl(data_dir, "reports") if r.get("t", 0) >= start]
+    home = []
+    for r in _jsonl(data_dir, "rainbow"):
+        v = (r.get("pts") or {}).get("home")
+        if not v:
+            continue
+        t10 = r["t"] // 600 * 600
+        rv_now = home_rv.get(t10, home_rv.get(t10 - 600))
+        rep = next((x["kind"] for x in reps if abs(x["t"] - r["t"]) <= 900), None)
+        home.append({"t": r["t"], "rb": v, "rv": rv_now, "rep": rep})
+    out_home = home[-12:]
+    return {"home": out_home, "start": int(start), "end": int(start) + 30 * 86400, "wet": wet,
             "n_rainbow": len(rb), "sources": score, "disagree": dis}

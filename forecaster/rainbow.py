@@ -5,7 +5,8 @@ for the two rain gauges we verify against (IMS Tel Aviv coast = 178, Jerusalem
 Givat Ram = 22) and log its rain rate for now, +30 and +60 minutes. verify.radar_compare
 then scores both nowcasts against what the gauges measured.
 
-Budget: 2 points x 6 an hour = ~8,700 calls a month, inside the free plan (10,000).
+Since 4/12 evening also the owner's home (key "home"), every 15 minutes:
+3 points x 4 an hour = ~8,700 calls a month, inside the free plan (10,000).
 Secret: RAINBOW_API_KEY (header Ocp-Apim-Subscription-Key).
 """
 import os
@@ -15,8 +16,8 @@ import requests
 
 URLS = ["https://api.rainbow.ai/nowcast/v1/precip-global/{lon}/{lat}",
         "https://api.rainbow.ai/nowcast/v1/precip/{lon}/{lat}"]
-STATIONS = ("178", "22")
-EVERY_S = 10 * 60
+STATIONS = ("178", "22", "home")
+EVERY_S = 15 * 60
 
 
 def key():

@@ -181,6 +181,7 @@ class Bot:
         """owner-only trial: Rainbow.ai nowcast above the two verification gauges."""
         smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
         st = {str(v["id"]): (v["lat"], v["lon"]) for v in smap.values() if v.get("lat") is not None}
+        st["home"] = (config.LOCATIONS["home"][1], config.LOCATIONS["home"][2])
         rb = self.state.setdefault("rainbow", {})
         rec = rainbow.run(self.s, st, rb)
         if rec:

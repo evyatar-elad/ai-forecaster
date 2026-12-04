@@ -391,6 +391,18 @@ def radars_html(r, rb_state):
                          f'<span class="mute">צדק {c["hit"]} · פספס {c["miss"]} · שווא {c["fa"]}</span></td>')
         rows.append(f'<tr><th>{names[src]}</th>{"".join(cells)}</tr>')
     out.append(f'<table class="sc">{"".join(rows)}</table>')
+    if r.get("home"):
+        from datetime import datetime as _d3
+        def _w(v):
+            return "-" if v is None else ("יבש" if v < 0.1 else R.RAIN[R.rate_key(max(v, 0.2))][0])
+        REP = {"heavy": "⛈ כתבת: חזק", "light": "🌦 כתבת: קצת", "dry": "☀️ כתבת: יבש"}
+        hr = ['<tr><th>שעה</th><th>RainViewer</th><th>Rainbow עכשיו</th><th>Rainbow +30</th><th>אתה</th></tr>']
+        for x in reversed(r["home"]):
+            hr.append(f'<tr><td>{_d3.fromtimestamp(x["t"], config.TZ):%H:%M}</td><td>{_w(x["rv"])}</td>'
+                      f'<td>{_w(x["rb"][0])}</td><td>{_w(x["rb"][1])}</td><td>{REP.get(x["rep"], "")}</td></tr>')
+        out.append('<h4>🏠 אצלך בבית (הבדיקות האחרונות)</h4><table class="sc">' + "".join(hr) + "</table>"
+                   '<p class="mute">כשיורד אצלך משהו אחר ממה שכתוב, אפשר לכתוב לבוט "יורד גשם חזק" / "יורד קצת" / "יבש" - '
+                   'זה נרשם כאן כאמת.</p>')
     d = r["disagree"]
     if d["n"]:
         out.append(f'<p>כשהשניים לא הסכימו מה קורה עכשיו ({d["n"]} פעמים): RainViewer צדק {d["rv"]}, Rainbow צדק {d["rb"]}.</p>')
