@@ -586,7 +586,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
 <li><b>עדכון:</b> הדף מתעדכן בערך כל 7 דקות, ונטען מחדש לבד כל 5 דקות כשהוא פתוח.</li>
 </ul></details>""")
 
-    pts = [[v[1], v[2]] for v in config.LOCATIONS.values()]
+    # map dots: the owner's places on his page (shown only once he is signed in), the person's own home on theirs
+    pts = ([[config.LOCATIONS[k][1], config.LOCATIONS[k][2]] for k in config.BASE_KEYS] if key == "home"
+           else [[config.LOCATIONS[key][1], config.LOCATIONS[key][2]]] if key in config.LOCATIONS else [])
     js = f"""
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -614,6 +616,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    body:JSON.stringify(Object.assign({{token:TOKEN, jwt:JWT, action:action}}, extra||{{}}))}}).then(function(r){{return r.json()}}); }}
  function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
  var $=function(i){{return document.getElementById(i)}};
+ var MAP=null, dotsDone=false;
+ function addDots(){{ if(!MAP || dotsDone || !(KEY!='home' || (ME && ME.owner))) return; dotsDone=true;
+   {pts}.forEach(function(p){{L.circleMarker(p,{{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}}).addTo(MAP)}}); }}
  var AREAS=[{{n:'גוש דן',lat:32.07,lon:34.80,km:12}},{{n:'ירושלים',lat:31.78,lon:35.20,km:9}}];
  function kmTo(a,b,c,d){{ var r=Math.PI/180, x=(d-b)*r*Math.cos((a+c)/2*r), y=(c-a)*r; return 6371*Math.sqrt(x*x+y*y); }}
  function areaOf(lat,lon){{ for(var i=0;i<AREAS.length;i++) if(kmTo(lat,lon,AREAS[i].lat,AREAS[i].lon)<=AREAS[i].km) return AREAS[i]; return null; }}
@@ -626,7 +631,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    marker.setLatLng([lat,lon]); smap.setView([lat,lon],zoom||17); setTimeout(function(){{smap.invalidateSize()}},50); pinAt(lat,lon); }}
  function pinAt(lat,lon){{ var A=areaOf(lat,lon); pin=A?[lat,lon]:null;
    if(A) msg('✅ בתוך '+A.n+'. אם הסיכה במקום - לשמור.'); else msg('❌ המקום מחוץ לגוש דן ולירושלים. החזאי לא עובד שם.',true); }}
- function showMe(){{ var ok=ME && ME.status=='ok';
+ function showMe(){{ var ok=ME && ME.status=='ok'; addDots();
    $('setNo').hidden=!!ME; $('setWait').hidden=!(ME && !ok); $('setYes').hidden=!ok; $('chatNo').hidden=ok; $('chatYes').hidden=!ok;
    if(ok) $('tgRow').hidden=!!ME.telegram;
    document.querySelectorAll('.owneronly').forEach(function(el){{ el.hidden=!(ME && ME.owner); }});
@@ -703,7 +708,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  function build(){{ if(!det.open||built) return; built=true;
   var map=L.map('map').setView([31.95,34.95],8);
   L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',{{maxZoom:12,attribution:'© OpenStreetMap'}}).addTo(map);
-  {pts}.forEach(function(p){{L.circleMarker(p,{{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}}).addTo(map)}});
+  MAP=map; addDots();
   Promise.all([fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){{return r.json()}}),
                fetch('nowcast/index.json?'+gen).then(function(r){{return r.json()}}).catch(function(){{return null}})])
   .then(function(res){{

@@ -121,8 +121,13 @@ class Bot:
         last = self.state.get("models_t", 0)
         if not self.models:                         # restart: reuse the saved data if still fresh
             self.models = load(os.path.join(DATA, "models.json"), None)
-        if self.models and time.time() - last < 55 * 60:
+        missing = [k for k in config.LOCATIONS if k not in ((self.models or {}).get("hours") or {})]
+        fresh = time.time() - last < 55 * 60
+        if self.models and fresh and not missing:
             return False
+        if fresh and missing and time.time() - self.state.get("models_try_t", 0) < 4 * 60:
+            return False                            # a new home: fetch soon, but not every loop
+        self.state["models_try_t"] = int(time.time())
         if time.time() < self.state.get("models_backoff", 0):
             return False
         try:

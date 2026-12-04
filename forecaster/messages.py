@@ -7,7 +7,7 @@ from datetime import timedelta
 from . import config, render as R, timeline as T
 from .analysis import _local
 
-PAGE = "https://evyatar-elad.github.io/ai-forecaster/"
+PAGE = "https://weather.evyatar-elad.com/"
 e = html.escape
 LINE = "┈┈┈┈┈┈┈┈┈┈"
 
