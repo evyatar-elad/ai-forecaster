@@ -52,6 +52,22 @@ HOUR = {
     "required": ["t", "rain", "on_off", "chance", "note"],
     "additionalProperties": False,
 }
+DAYS_TEXT = ("8-16 Hebrew words, like a local forecaster describing that day: how it develops (morning / afternoon / "
+             "evening-night), rain timing and strength if any, and what is notable (cold, strong wind, thunder, heat). "
+             "Plain practical words only. It MUST MATCH that day's numbers in the daily table of that place: "
+             "P(wet day) >= 60% -> rain; 40-60% -> 'אולי גשם'/'ייתכן גשם'; below 40% -> by clouds/sun, may add 'סיכוי קטן לגשם'. "
+             "'נאה' only for a dry, mostly sunny day. When the models disagree on a far day (4+ days), say it is still uncertain "
+             "instead of inventing detail.")
+
+
+def _days(place):
+    return {"type": "array", "description": f"10-day outlook for {place}, one item per day from ITS daily table",
+            "items": {"type": "object", "properties": {
+                "date": {"type": "string", "description": "YYYY-MM-DD"},
+                "text": {"type": "string", "description": DAYS_TEXT},
+            }, "required": ["date", "text"], "additionalProperties": False}}
+
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -88,12 +104,9 @@ SCHEMA = {
             "tomorrow": {"type": "string", "description": "max 14 words"},
             "hours": {"type": "array", "items": HOUR, "description": "Jerusalem, every hour for the next 24 hours"},
             "wear_tip": {"type": "string", "description": "max 10 words, Jerusalem is colder"},
-        }, "required": ["today", "tomorrow", "hours", "wear_tip"], "additionalProperties": False},
-        "days": {"type": "array", "description": "10-day outlook for Tel Aviv, one item per day from the daily table",
-                 "items": {"type": "object", "properties": {
-                     "date": {"type": "string", "description": "YYYY-MM-DD"},
-                     "text": {"type": "string", "description": "max 5 Hebrew words that MATCH the numbers of that day: P(wet day) >= 60% -> say rain; 40-60% -> 'אולי גשם'; below 40% -> by clouds/sun, may add 'סיכוי קטן לגשם' ('שמשי', 'מעונן חלקית', 'מעונן'). Use 'נאה' only for a dry, mostly sunny day."},
-                 }, "required": ["date", "text"], "additionalProperties": False}},
+            "days": _days("Jerusalem"),
+        }, "required": ["today", "tomorrow", "hours", "wear_tip", "days"], "additionalProperties": False},
+        "days": _days("Tel Aviv"),
         "tech": {"type": "string", "description": "for the curious only, may use professional terms: the situation and which models you trusted and why, 3-5 sentences"},
     },
     "required": ["today", "tomorrow", "hours", "wear", "reliability", "jlm", "days", "tech"],

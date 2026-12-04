@@ -257,9 +257,12 @@ def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=
                      f"| {d['wind_direction_500hPa'][i]}/{d['wind_speed_500hPa'][i]} | {s} | {diff}")
     if not short:
         lines.append("\n## Synoptic (ECMWF grid)\n" + (synoptic_text or "n/a"))
-    ol = models_data.get("outlook") or []
-    if ol:
-        lines.append("\n## 10-day daily table, Tel Aviv (median of ECMWF/GFS/ICON; P = ensemble chance of >=1 mm)")
+    ols = models_data.get("outlook") or {}
+    if isinstance(ols, list):
+        ols = {"dan": ols}
+    for reg, ol in ols.items():
+        place = "Tel Aviv" if reg == "dan" else "Jerusalem (Givat Shaul, ~800 m)"
+        lines.append(f"\n## 10-day daily table, {place} (median of ECMWF/GFS/ICON; P = ensemble chance of >=1 mm)")
         lines.append("date | Tmin | Tmax | feels min/max | rain mm | P(wet day) | wind max | gust max | cloud% | sun hours | per-model mm")
         for r in ol:
             lines.append(f"{r['date']} | {r['temperature_2m_min']} | {r['temperature_2m_max']} | "

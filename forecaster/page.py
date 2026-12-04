@@ -131,6 +131,13 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .cp b{font-size:.85rem}.cp .act{display:block;font-weight:600}
 .cp.cp-hi{background:var(--nobg);color:var(--no)}.cp.cp-mid{background:var(--hero1);color:var(--acc)}.cp.cp-lo{background:var(--okbg);color:var(--ok)}
 .row .cp,.hrow .cp{display:inline-block;margin:2px 0 0}
+.dayrows{display:flex;flex-direction:column;gap:6px}
+.dayrow{display:grid;grid-template-columns:62px 40px 1fr 78px;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:8px 10px}
+.dayrow .dn{font-weight:700}.dayrow .dn small{display:block;color:var(--mute);font-weight:400;font-size:.75rem}
+.dayrow .di{font-size:1.6rem;text-align:center}.dayrow .dt{font-size:.92rem;line-height:1.35}
+.dayrow .dp{display:inline-block;margin-inline-start:6px;color:var(--acc);font-weight:700;font-size:.82rem}
+.dtemp{display:flex;flex-direction:column;align-items:flex-end;font-weight:700}.dtemp .dmin{color:var(--mute);font-weight:600}
+.dtemp small{font-size:.68rem;margin-inline-start:3px;color:var(--mute);font-weight:400}
 .cubes{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px}
 .cube{background:var(--bg);border-radius:14px;padding:10px 6px;text-align:center}
 .cube .dn{font-weight:700}.cube .dn small{display:block;color:var(--mute);font-weight:400;font-size:.75rem}
@@ -304,19 +311,19 @@ def days_html(outlook_days, ai_days, now, hourly=None):
         dd = (d.date() - now.date()).days
         name = "מחר" if dd == 1 else R.DAYS_FULL[d.weekday()]
         p = r.get("p_wet")
-        rain = f'<div class="dp">💧 גשם {round(p * 100)}%</div>' if p is not None and p >= 0.2 else '<div class="dp">&nbsp;</div>'
+        rain = f' <span class="dp">💧 {round(p * 100)}%</span>' if p is not None and p >= 0.2 else ""
         mm = r.get("precipitation_sum") or 0
         gust = r.get("wind_gusts_10m_max")
         tip = (f"{name} {d.day}/{d.month}"
                + (f", כ-{mm:.0f} מ\"מ גשם" if mm >= 1 else "")
                + (f", {R.wind_word(gust)} (עד {gust:.0f} קמ\"ש)" if gust else ""))
         far = ' <span class="far" title="רחוק - עוד עשוי להשתנות">~</span>' if dd >= 4 else ""
-        cubes.append(f'<div class="cube"{tipattr(tip)}><div class="dn">{name}{far}<small>{d.day}/{d.month}</small></div>'
+        cubes.append(f'<div class="dayrow"{tipattr(tip)}><div class="dn">{name}{far}<small>{d.day}/{d.month}</small></div>'
                      f'<div class="di">{R.daily_icon(r)}</div>'
-                     f'<div class="dmax">{r["temperature_2m_max"]:.0f}°<small>יום</small></div>'
-                     f'<div class="dmin">{r["temperature_2m_min"]:.0f}°<small>לילה</small></div>'
-                     f'{rain}<div class="dt">{e(texts.get(r["date"], ""))}</div></div>')
-    return f'<div class="cubes">{"".join(cubes)}</div>'
+                     f'<div class="dt">{e(texts.get(r["date"], ""))}{rain}</div>'
+                     f'<div class="dtemp"><span class="dmax">{r["temperature_2m_max"]:.0f}°<small>יום</small></span>'
+                     f'<span class="dmin">{r["temperature_2m_min"]:.0f}°<small>לילה</small></span></div></div>')
+    return f'<div class="dayrows">{"".join(cubes)}</div>'
 
 def models_html(outlook, hours=36):
     if not outlook:
@@ -530,7 +537,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
                  + seg_rows(tmr, now)
                  + (f'<div class="dayh">🚲 מתי לרכוב מחר</div>{ride_bar(win_t)}' if win_t else "")
                  + relm + '</section>')
-    dh = days_html(outlook_days, fc.get("days"), now, loc["outlook"])
+    od = outlook_days.get(region) if isinstance(outlook_days, dict) else (outlook_days if region == "dan" else None)
+    dh = days_html(od, fc.get("days") if region == "dan" else (fc.get("jlm") or {}).get("days"), now, loc["outlook"])
     if dh:
         E.append(f'<section class="card o6 ahead-days"><h2>📅 הימים הבאים</h2>{dh}'
                  '<p class="mute" style="margin:6px 0 0">💧 = הסיכוי ליום גשום. ~ = יום רחוק, התחזית עוד עשויה להשתנות.</p></section>')

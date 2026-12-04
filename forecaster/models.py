@@ -194,9 +194,17 @@ DAILY_VARS = ["temperature_2m_max", "temperature_2m_min", "apparent_temperature_
 OUTLOOK_MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
 
 
-def fetch_outlook(session=None, days=10):
-    """Daily table for home: model medians + ensemble chance of a wet day."""
-    _n, lat, lon, _reg, elev = config.LOCATIONS["home"]
+OUTLOOK_POINTS = {"dan": "home", "jlm": "givat_shaul"}
+
+
+def fetch_outlooks(session=None, days=10):
+    """{region: daily table} - Jerusalem is much colder than Tel Aviv, so each gets its own."""
+    return {reg: fetch_outlook(session, days, key) for reg, key in OUTLOOK_POINTS.items()}
+
+
+def fetch_outlook(session=None, days=10, key="home"):
+    """Daily table for one point: model medians + ensemble chance of a wet day."""
+    _n, lat, lon, _reg, elev = config.LOCATIONS[key]
     det = _get(FC, {"latitude": lat, "longitude": lon, "elevation": elev,
                     "daily": ",".join(DAILY_VARS), "models": ",".join(OUTLOOK_MODELS),
                     "forecast_days": days, "timezone": "Asia/Jerusalem"}, session)

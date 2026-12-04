@@ -148,9 +148,11 @@ class Bot:
         return True
 
     def step_outlook(self):
-        if self.outlook and time.time() - self.state.get("outlook_t", 0) < 3 * 3600:
+        if isinstance(self.outlook, list):           # old format: Tel Aviv only
+            self.outlook = None
+        if self.outlook and "jlm" in self.outlook and time.time() - self.state.get("outlook_t", 0) < 3 * 3600:
             return
-        self.outlook = models.fetch_outlook(self.s)
+        self.outlook = models.fetch_outlooks(self.s)
         self.state["outlook_t"] = int(time.time())
         save(os.path.join(DATA, "outlook.json"), self.outlook)
 
