@@ -116,9 +116,9 @@ def _px_to_lonlat(x, y, z):
     return lon, lat
 
 
-NOWCAST_COLORS = [  # (mm/h from, RGBA) - light to dark blue, like the live radar
-    (0.2, (160, 210, 255, 150)), (0.7, (95, 170, 245, 175)), (2.5, (40, 120, 225, 200)),
-    (8.0, (20, 70, 180, 220)), (25.0, (10, 35, 110, 235)),
+NOWCAST_COLORS = [  # (mm/h from, RGBA) - the same colours as the live radar (RainViewer "Universal Blue")
+    (0.2, (108, 209, 235, 230)), (0.7, (0, 145, 202, 235)), (2.5, (0, 98, 149, 240)),
+    (8.0, (255, 210, 0, 245)), (15.0, (255, 139, 0, 245)), (25.0, (205, 13, 0, 250)), (80.0, (255, 108, 255, 250)),
 ]
 
 

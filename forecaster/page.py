@@ -161,7 +161,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .sh{font-size:1rem;margin:14px 0 6px}#sMap{height:220px;border-radius:12px;margin:6px 0}
 .smsg{font-weight:600}.res button{display:block;width:100%;text-align:start;margin:3px 0}
 .au{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;font-size:.88rem}.au button{margin:4px 4px 0 0}
-.tagline{margin:-4px 2px 10px}.tl1{margin:0 0 6px;font-size:.95rem}
+.tagline{margin:-4px 2px 12px;font-size:.95rem;color:var(--mute)}.tl1{margin:0 0 6px;font-size:.95rem}
 .tl2{display:flex;flex-wrap:wrap;gap:6px}.tl2 span{font-size:.8rem;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
 .src{font-size:.7rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-inline-start:4px}
 .expired{opacity:.55}
@@ -443,11 +443,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  <p><button class="tb">סגירה</button></p></form></dialog>""")
     P.append('<div id="notMine" class="card" hidden>👋 זה הדף של אביתר (מרכז ת"א). <span id="notMineWhy"></span></div><header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
-    P.append('<div class="tagline"><p class="tl1">חזאי אישי עם בינה מלאכותית, שקורא את הנתונים הגולמיים בעצמו - '
-             'ולא מעתיק תחזית מאף אתר.</p><div class="tl2">'
-             '<span>📡 מכ"ם כל 5 דקות</span><span>🗺 מפות מזג אוויר</span>'
-             '<span>🧮 7 תוכנות חיזוי ומאות הרצות</span><span>🎯 בודק את עצמו מול מדי גשם ומשתפר</span>'
-             '</div></div>')
+    P.append('<p class="tagline">סורק את המכ"ם בזמן אמת, מצליב 7 מודלים עולמיים ומשתפר באמצעות השוואת תוצאות האמת</p>')
     if status:
         P.append(f'<div class="card" style="background:var(--warn)">{e(status)}</div>')
 
@@ -578,11 +574,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
 <button id="play" type="button">▶ נגן</button><button id="next" type="button" aria-label="קדימה">▶</button>
 <button id="nowb" type="button">עכשיו</button><input id="slider" type="range" min="0" max="0" value="0" aria-label="זמן"></div>
 <div id="ftime" style="font-weight:700;margin:2px 0 6px"></div>
-<div class="maplegend"><span><i style="background:#a0d2ff"></i>טפטוף / קל</span><span><i style="background:#5faaf5"></i>גשם קל</span>
-<span><i style="background:#2878e1"></i>בינוני</span><span><i style="background:#1446b4"></i>חזק</span><span><i style="background:#0a236e"></i>עז</span>
-<span>· עבר = מכ"ם אמיתי · תחזית = הגשם מוזז קדימה</span></div>
+<div class="maplegend"><span><i style="background:#cec087"></i>קלוש (כמעט לא מגיע לקרקע)</span><span><i style="background:#6cd1eb"></i>טפטוף</span><span><i style="background:#0091ca"></i>גשם קל</span><span><i style="background:#006295"></i>גשם בינוני</span><span><i style="background:#ffd200"></i>גשם חזק</span><span><i style="background:#ff8b00"></i>חזק מאוד</span><span><i style="background:#cd0d00"></i>גשם עז</span><span><i style="background:#ff6cff"></i>ברד / סופה</span></div>
 <div id="map"></div>
-<p class="mute">עבר = תמונות מכ"ם אמיתיות. תחזית = הגשם מוזז לפי התנועה שלו (מתעדכן כל 10 דק'). כחול בהיר = חלש, כהה = חזק. הנקודות = המקומות שלך.</p></details>""")
+<p class="mute">עבר = תמונות מכ"ם אמיתיות. תחזית = הגשם מוזז לפי התנועה שלו (מתעדכן כל 10 דק'). הנקודות = המקומות שלך.</p></details>""")
     D.append('<details class="card"><summary>🗺 המפות שהחזאי מסתכל עליהן</summary>'
              '<h2 style="margin-top:4px">הגשם עכשיו, ובעוד חצי שעה, שעה ושעתיים</h2><img src="radar.png" alt="מכ&quot;ם ותחזית לשעתיים" loading="lazy">'
              '<h2 style="margin-top:14px">מפת מזג האוויר הגדולה (36 שעות)</h2><img src="synoptic.png" alt="מפה סינופטית" loading="lazy">'
