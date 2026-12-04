@@ -188,6 +188,10 @@ class Bot:
 
     def step_verify(self):
         if self.verify and time.time() - self.state.get("verify_t", 0) < 6 * 3600:
+            # the radar trial is cheap: refresh it every 30 minutes
+            if (self.state.get("rainbow") or {}).get("start") and time.time() - self.state.get("radars_t", 0) > 1800:
+                self.verify["radars"] = verify.radar_compare(DATA, self.state["rainbow"]["start"])
+                self.state["radars_t"] = int(time.time())
             return
         self.verify = verify.run(DATA)
         self.verify["radars"] = verify.radar_compare(DATA, (self.state.get("rainbow") or {}).get("start"))

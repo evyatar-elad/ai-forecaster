@@ -482,6 +482,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    <button type="button" id="cSave" class="tb">לשמור תקרה</button> <span id="cMsg" class="mute"></span></p>
   <p class="mute" id="cSpent"></p>
   <p class="mute">את מספר השאלות ביום קובעים לכל משתמש בנפרד, ליד השם שלו (ברירת מחדל 3).</p>
+  <p><a href="#radars" id="toRadars">🧪 השוואת המכ"מים (RainViewer מול Rainbow)</a></p>
   <h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>
@@ -645,7 +646,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + "</details>")
     D.append(f'<details class="card"><summary>📊 כמה צדקנו</summary>{scores_html(verify_data, region)}</details>')
     if own:
-        D.append('<details class="card owneronly" hidden><summary>🧪 השוואת מכ"מים (רק אצלך)</summary>'
+        D.append('<details id="radars" class="card owneronly" hidden><summary>🧪 השוואת מכ"מים (רק אצלך)</summary>'
                  f'{radars_html((verify_data or {}).get("radars"), rb_state)}</details>')
     model_name = (fc_meta or {}).get("model") or config.AI_MODEL
     when = f"{_local(fc_meta['t']):%H:%M}" if fc_meta else "-"
@@ -793,6 +794,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
+ $('toRadars').onclick=function(ev){{ ev.preventDefault(); $('setDlg').close(); var d=$('radars'); if(d){{ d.open=true; d.scrollIntoView({{behavior:'smooth'}}); }} }};
  $('cSave').onclick=function(){{ $('cMsg').textContent='שומר...';
    api('admin_cfg',{{qa_per_day:3, month_usd:+$('cUsd').value}}).then(function(r){{ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; }})
    .catch(function(){{ $('cMsg').textContent='שגיאה'; }}); }};
@@ -875,8 +877,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
            '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="favicon-48.png">'
            '<link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#2a7fc8">'
            '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
-           '<meta name="apple-mobile-web-app-title" content="חזאי AI">'
-           f'<title>חזאי AI של אביתר</title><style>{CSS}</style></head><body><main>{"".join(P)}'
+           '<meta name="apple-mobile-web-app-title" content="&rlm;חזאי AI">'
+           f'<title>&rlm;חזאי AI של אביתר</title><style>{CSS}</style></head><body><main>{"".join(P)}'
            f'<div class="layout"><div class="col">{"".join(A)}</div><div class="col wide">{"".join(B)}</div></div>'
            f'<div class="row2">{"".join(E)}</div>'
            f'<div class="more">{"".join(D)}</div></main>{js}</body></html>')
