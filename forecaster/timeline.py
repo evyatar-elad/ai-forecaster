@@ -79,6 +79,13 @@ def build(an, fc, now, loc="home", region="dan", n=48):
                          "on_off": sg["on_off"], "chance": None, "note": "", "pre": pre,
                          "temp": mo and mo["temp"], "feels": mo and mo["feels"], "gust": mo and mo["gust"],
                          "cloud": mo and mo["cloud"]})
+        # a dry radar stretch just before rain: say the rain may come early (same rule as the headline)
+        for r0, r1 in zip(rows, rows[1:]):
+            if r0["show"] == "none" and r1["show"] != "none":
+                a, _b = start_range(r1["t"], now, radar)
+                a = _round5(a)
+                if (r1["t"] - a).total_seconds() >= 10 * 60 and a > r0["t"]:
+                    r0["note"] = f"אולי {R.RAIN[r1['show']][0]} כבר מ-{a:%H:%M}"
     for i in range(n):
         t = base + timedelta(hours=i)
         if t < first_hour:
@@ -183,14 +190,18 @@ def start_range(t, now, rad=None):
 
 
 def start_when(t, now, rad=None):
-    """'בדקות הקרובות' / 'בין 13:50 ל-14:10' / 'סביב 15:30' (more than an hour away)."""
+    """the radar's time first (the same one the radar line and the hour cards show),
+    then how early it may come: 'ב-15:10, ואולי כבר מ-14:50' / 'סביב 16:30' (over an hour)."""
     a, b = start_range(t, now, rad)
     if (b - now).total_seconds() > 60 * 60:
         return f"סביב {b:%H:%M}"
     if (a - now).total_seconds() < 8 * 60:
-        return f"כבר בדקות הקרובות (לכל המאוחר ב-{b:%H:%M})"
-    a = a.replace(minute=a.minute // 5 * 5, second=0)
-    return f"בין {a:%H:%M} ל-{b:%H:%M}"
+        return f"ב-{b:%H:%M}, ואולי כבר בדקות הקרובות"
+    return f"ב-{b:%H:%M}, ואולי כבר מ-{_round5(a):%H:%M}"
+
+
+def _round5(a):
+    return a.replace(minute=a.minute // 5 * 5, second=0, microsecond=0)
 
 
 def now_sentence(rad, now):
