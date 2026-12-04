@@ -170,6 +170,32 @@ def nearest_rain_km(grid: Grid, field, lat, lon, thr=0.5):
     return round(float(d), 1)
 
 
+def approach(grid: Grid, field, lat, lon, u, v, t0, thr=0.5, lane_km=5):
+    """rain upwind of the point, moving towards it: when could it arrive?
+    Straight-line motion (u, v px per 10 min). A wet pixel 'hits' if the point lies
+    downstream of it within lane_km of its track. -> {"a", "b"} unix times (a range:
+    cells speed up, slow down and turn) or None."""
+    sp = math.hypot(u, v)
+    if sp < 0.05:
+        return None
+    r, c = grid.px(lat, lon)
+    ys, xs = np.nonzero(field >= thr)
+    if len(ys) == 0:
+        return None
+    mx, my = u / sp, v / sp
+    px, py = xs - c, ys - r                       # point -> pixel
+    along = -(px * mx + py * my)                  # > 0: pixel is upwind
+    cross = np.abs(px * my - py * mx) * grid.km_per_px
+    ok = (along > 0) & (cross <= lane_km)
+    if not ok.any():
+        return None
+    steps = float(along[ok].min()) / sp           # 10-minute steps until the first wet pixel arrives
+    if steps > 18:                                # more than 3 hours away: not "on the way"
+        return None
+    eta = steps * 600
+    return {"a": int(t0 + eta * 0.7), "b": int(t0 + eta * 1.4 + 600)}
+
+
 def run(session=None, extra=None):
     """Full radar step. -> dict ready for JSON."""
     grid = Grid()
@@ -199,6 +225,7 @@ def run(session=None, extra=None):
             "future": [{"t": times[-1] + (i + 1) * step_s, "rate": p[0], "near": p[1]}
                        for i, p in enumerate(fut)],
             "nearest_km": nearest_rain_km(grid, rates[-1], lat, lon),
+            "approach": approach(grid, rates[-1], lat, lon, u, v, times[-1]),
             # strongest rain within 15 km now: convective cells can grow, so be humble
             "max15": point_series(grid, [rates[-1]], lat, lon, rad_km=15)[0][1],
         }

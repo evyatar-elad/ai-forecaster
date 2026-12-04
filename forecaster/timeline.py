@@ -204,6 +204,29 @@ def _round5(a):
     return a.replace(minute=a.minute // 5 * 5, second=0, microsecond=0)
 
 
+def on_the_way(rad, now):
+    """rain moving towards this place (radar, straight-line motion), as a time range:
+    the user cares WHEN it could come, not how many km away it is. -> text or ''."""
+    ap = (rad or {}).get("approach")
+    if not ap or ap["b"] <= now.timestamp():
+        return ""
+    a = datetime.fromtimestamp(max(ap["a"], now.timestamp()), now.tzinfo)
+    b = datetime.fromtimestamp(ap["b"], now.tzinfo)
+    b = _round5(b + timedelta(minutes=4))
+    if (a - now).total_seconds() < 8 * 60:
+        return f"כבר בדקות הקרובות ועד {b:%H:%M}"
+    return f"בין {_round5(a):%H:%M} ל-{b:%H:%M}"
+
+
+def area_text(rad, now):
+    """'גשם בדרך אלייך: אם יגיע, בין 16:10 ל-16:40' / 'יש גשם באזור, לא בכיוון שלך' / 'אין גשם באזור'."""
+    w = on_the_way(rad, now)
+    if w:
+        return f"יש גשם שמתקדם לכיוון שלך: אם יגיע, {w}"
+    km = (rad or {}).get("nearest_km")
+    return "יש גשם באזור, אבל הוא לא מתקדם לכיוון שלך" if km is not None and km <= 60 else "אין גשם באזור"
+
+
 def now_sentence(rad, now):
     """the headline sentence from the radar (next 2 hours)."""
     if not rad:
@@ -243,7 +266,9 @@ def _now_core(rad, now):
         else:
             tail = ""
         return f"{w} צפוי להתחיל {when}{tail}"
-    return f"בלי גשם עד {hz:%H:%M}" if hz else "בלי גשם בשעתיים הקרובות"
+    w = on_the_way(rad, now)
+    base = f"בלי גשם עד {hz:%H:%M}" if hz else "בלי גשם בשעתיים הקרובות"
+    return f"כנראה {base}, אבל גשם שבדרך יכול להגיע {w}" if w else base
 
 
 def next_change(hours, now, rad=None):
@@ -352,9 +377,7 @@ def summary(hours, rad, now):
     else:
         wet_r = [h for h in radar_rows if h["show"] != "none"]
         if not wet_r:
-            km = rad.get("nearest_km")
-            near = (f"הגשם הקרוב במרחק {km:.0f} ק\"מ" if km is not None and km <= 60 else "אין גשם באזור")
-            out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): בלי גשם. {near}"
+            out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): בלי גשם. {area_text(rad, now)}"
         else:
             parts = [f"{'עכשיו' if h['t'] <= now else format(h['t'], '%H:%M')}-{h['end']:%H:%M} "
                      f"{R.rain_phrase(h['show'], h['on_off'])}" for h in wet_r[:3]]
@@ -406,6 +429,9 @@ def summary(hours, rad, now):
             out["exp"] = int(wet["t"].timestamp())
         else:
             out["head"] = f"בלי גשם עד ~{_when(wet['t'], now)}"
+        way = on_the_way(rad, now) if rad and not stale else ""
+        if way and (wet is None or wet["src"] != "radar"):
+            out["head"] = f"כנראה בלי גשם, אבל גשם שבדרך יכול להגיע {way}"
     # forecast line: what the forecaster says after the radar part
     if fc_rows:
         wet_end = (radar_rows[-1]["show"] != "none") if radar_rows else (fc_rows[0]["show"] != "none")
@@ -418,8 +444,7 @@ def summary(hours, rad, now):
                     ch = max(ch, x["chance"] or 0)
                 seen = ""
                 if rad and not stale and i == 0:
-                    km = rad.get("nearest_km")
-                    seen = (f" · המכ\"ם כבר רואה גשם במרחק {km:.0f} ק\"מ" if km is not None and km <= 60
+                    seen = (" · המכ\"ם כבר רואה גשם בדרך" if on_the_way(rad, now)
                             else " · המכ\"ם עוד לא רואה אותו")
                 out["fc"] = (f"🤖 תחזית: {R.rain_phrase(h['show'], h['on_off'])} {_from(h['t'], now)}, "
                              f"{chance_text(ch)}{seen}")

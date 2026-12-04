@@ -98,7 +98,8 @@ def radar_now(loc_radar, outlook=None, obs=None):
             "max15": loc_radar.get("max15") or 0, "frame_age": round(frame_age), "now_t": series[cur]["t"],
             "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
             "stop_model": stop_model, "horizon": horizon,
-            "peak": round(peak, 1), "nearest_km": loc_radar.get("nearest_km")}
+            "peak": round(peak, 1), "nearest_km": loc_radar.get("nearest_km"),
+            "approach": loc_radar.get("approach")}
 
 
 def episodes(outlook, hours=48):
