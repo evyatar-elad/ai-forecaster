@@ -17,11 +17,15 @@ def _hour_key(t):
 def _radar_segments(rad_steps, now, until):
     """10-minute radar steps -> wet/dry segments. A dry gap shorter than 20 min
     inside rain is part of the rain ("with breaks"); strength = strongest step."""
-    pts = [(max(ts, now.timestamp()), r) for ts, r in rad_steps if ts < until.timestamp()]
+    pts = [(max(ts, now.timestamp()), r, nr) for ts, r, nr in rad_steps if ts < until.timestamp()]
     runs = []
-    for i, (ts, r) in enumerate(pts):
+    for i, (ts, r, nr) in enumerate(pts):
         nxt = pts[i + 1][0] if i + 1 < len(pts) else until.timestamp()
-        wet = r >= 0.2
+        # a break only when the 3 km around is dry too: in widespread light rain the
+        # extrapolated field dips under the threshold at the point and fakes a break
+        wet = r >= 0.2 or nr >= 0.5
+        if wet:
+            r = max(r, 0.2)
         if runs and runs[-1]["wet"] == wet:
             runs[-1]["b"] = nxt
             runs[-1]["max"] = max(runs[-1]["max"], r)
@@ -55,9 +59,9 @@ def build(an, fc, now, loc="home", region="dan", n=48):
     rl = (an.get("_radar_loc") or {}).get(loc)
     if radar and rl:
         series = [rl["past"][-1]] + list(rl["future"])
-        steps = [(f["t"], f["rate"] or 0) for f in series if f["t"] >= radar.get("now_t", 0)]
+        steps = [(f["t"], f["rate"] or 0, f.get("near") or 0) for f in series if f["t"] >= radar.get("now_t", 0)]
         if radar.get("raining") and steps[0][1] < 0.2:      # the rain gauge says it rains
-            steps[0] = (steps[0][0], max(radar["rate"], 0.2))
+            steps[0] = (steps[0][0], max(radar["rate"], 0.2), steps[0][2])
         horizon = datetime.fromtimestamp(radar["horizon"] + 600, now.tzinfo)
         first_hour = (horizon - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
         for sg in _radar_segments(steps, now, first_hour):
