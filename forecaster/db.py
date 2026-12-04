@@ -83,6 +83,26 @@ def friend_spend_month():
     return sum(float(r.get("usd") or 0) for r in rows)
 
 
+_cfg = {"t": 0, "v": None}
+
+
+def get_cfg():
+    """quotas the owner sets in the site's admin (contexts row "cfg"), cached 5 min."""
+    import time, json
+    d = {"qa_per_day": 3, "month_usd": 15.0}
+    if not enabled():
+        return d
+    if _cfg["v"] is None or time.time() - _cfg["t"] > 300:
+        try:
+            r = _req("GET", "contexts?key=eq.cfg&select=body") or []
+            _cfg["v"] = {**d, **(json.loads(r[0]["body"]) if r and r[0].get("body") else {})}
+        except Exception as ex:
+            print("cfg failed:", ex)
+            _cfg["v"] = _cfg["v"] or d
+        _cfg["t"] = time.time()
+    return _cfg["v"]
+
+
 def put_contexts(items):
     """items: {key: text} -> upsert into contexts (read by the web function for the chat)."""
     rows = [{"key": k, "body": v, "updated_at": datetime.now(config.TZ).isoformat()} for k, v in items.items()]

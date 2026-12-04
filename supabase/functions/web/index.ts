@@ -8,9 +8,10 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.6.0";
 
 const ORIGINS = ["https://evyatar-elad.github.io", "https://weather.evyatar-elad.com"];
 const MODEL = "claude-opus-5-5";
-const FRIEND_PER_DAY = 3;
 const OWNER_PER_DAY = 40;
-const FRIEND_MONTH_USD = 15;
+// quotas set by the owner in the site's admin (contexts row "cfg"); defaults below
+const CFG_DEFAULT = { qa_per_day: 3, month_usd: 15 };
+const ALL_USED = "השאלות החופשיות של כל המשתמשים נגמרו לחודש הזה, ויחזרו ב-1 בחודש. התחזית, ההתראות והאתר ממשיכים לעבוד כרגיל 🙂";
 
 let cors: Record<string, string> = {};
 function setCors(req: Request) {
@@ -73,6 +74,16 @@ async function rest(path: string, init: RequestInit = {}) {
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
+async function getCfg() {
+  try {
+    const r = await rest("contexts?key=eq.cfg&select=body");
+    return { ...CFG_DEFAULT, ...(r?.[0]?.body ? JSON.parse(r[0].body) : {}) };
+  } catch { return { ...CFG_DEFAULT }; }
+}
+async function monthSpent() {
+  const spent = await rest(`qa_usage?kind=eq.qa_friend&t=gte.${monthStart()}&select=usd`);
+  return (spent || []).reduce((a: number, r: any) => a + Number(r.usd || 0), 0);
+}
 const merge = (id: string, patch: Record<string, unknown>) =>
   rest("rpc/merge_profile", { method: "POST", body: JSON.stringify({ p_id: id, p_patch: patch }) });
 
@@ -128,10 +139,12 @@ Deno.serve(async (req) => {
 
   if (body.action === "me") {
     const used = await rest(`qa_usage?pid=eq.${p.id}&t=gte.${dayStart()}&select=id`);
-    return json({
+    const cfg = await getCfg();
+    const all_used = !owner && (await monthSpent()) >= cfg.month_usd;
+    return json({ all_used,
       status: rec.status, name: rec.name, label: rec.label, page, owner,
       has_home: owner || rec.lat != null, addr: rec.addr || "", lat: rec.lat ?? null, lon: rec.lon ?? null, telegram: !!p.chat, alert_mode: rec.alert_mode || "smart",
-      qa_left: Math.max(0, (owner ? OWNER_PER_DAY : FRIEND_PER_DAY) - (used?.length || 0)),
+      qa_left: all_used ? 0 : Math.max(0, (owner ? OWNER_PER_DAY : cfg.qa_per_day) - (used?.length || 0)),
     });
   }
   if (rec.status !== "ok") return json({ error: "not_approved" }, 403);
@@ -154,11 +167,20 @@ Deno.serve(async (req) => {
 
   if (body.action?.startsWith("admin")) {
     if (!owner) return json({ error: "not_owner" }, 403);
+    if (body.action === "admin_cfg") {
+      const n = Math.round(Number(body.qa_per_day)), usd = Number(body.month_usd);
+      if (!(n >= 0 && n <= 50) || !(usd >= 0 && usd <= 500)) return json({ error: "bad values" }, 400);
+      await rest("contexts?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify([{ key: "cfg", body: JSON.stringify({ qa_per_day: n, month_usd: usd }), updated_at: new Date().toISOString() }]) });
+      return json({ ok: true });
+    }
     if (body.action === "admin_list") {
       const rows = await rest("profiles?select=id,chat,email,rec,page&order=updated_at.desc");
       const used = await rest(`qa_usage?t=gte.${monthStart()}&select=pid,usd,t`);
       const ds = dayStart();
-      return json({ users: (rows || []).filter((r: any) => !r.rec?.owner).map((r: any) => ({
+      const cfg = await getCfg();
+      const spent = Math.round((await monthSpent()) * 100) / 100;
+      return json({ cfg, spent, users: (rows || []).filter((r: any) => !r.rec?.owner).map((r: any) => ({
         id: r.id, name: r.rec?.name || "", email: r.email || "", status: r.rec?.status || "",
         addr: r.rec?.addr || r.rec?.label || "", home: r.rec?.lat != null, region: r.rec?.region || "",
         telegram: !!r.chat, page: r.page ? `u${r.page}` : null,
@@ -198,13 +220,10 @@ Deno.serve(async (req) => {
     const q = String(body.q || "").trim().slice(0, 600);
     if (!q) return json({ error: "empty" }, 400);
     const used = await rest(`qa_usage?pid=eq.${p.id}&t=gte.${dayStart()}&select=id`);
-    const cap = owner ? OWNER_PER_DAY : FRIEND_PER_DAY;
-    if ((used?.length || 0) >= cap) return json({ answer: `הגעת למכסת השאלות להיום (${cap}).` });
-    if (!owner) {
-      const spent = await rest(`qa_usage?kind=eq.qa_friend&t=gte.${monthStart()}&select=usd`);
-      const sum = (spent || []).reduce((a: number, r: any) => a + Number(r.usd || 0), 0);
-      if (sum >= FRIEND_MONTH_USD) return json({ answer: "השאלות החופשיות נגמרו לחודש הזה 🙂" });
-    }
+    const cfg = await getCfg();
+    const cap = owner ? OWNER_PER_DAY : cfg.qa_per_day;
+    if (!owner && (await monthSpent()) >= cfg.month_usd) return json({ answer: ALL_USED });
+    if ((used?.length || 0) >= cap) return json({ answer: `הגעת למכסת השאלות להיום (${cap}). מחר אפשר לשאול שוב.` });
     if (!page) return json({ answer: "קודם צריך להגדיר בית (⚙️ הגדרות)." });
     const ctx = await rest(`contexts?key=in.(qa_system,digest,fc,tl:${page})&select=key,body`);
     const C: Record<string, string> = {};

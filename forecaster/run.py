@@ -477,7 +477,7 @@ class Bot:
             where = (u.get("addr") or u.get("label")) if u.get("lat") is not None else "בלי בית עדיין"
             qa = u.get("qa_count", 0) if u.get("qa_day") == today else 0
             lines.append(f"{st} {html.escape(u.get('name', ''))} - {html.escape(where or '')} · שאלות היום: {qa}")
-        lines.append(f"\nהוצאה על שאלות של חברים החודש: ${self.friend_spend():.2f} מתוך ${FRIEND_QA_MONTH_USD:.0f}")
+        lines.append(f"\nהוצאה על שאלות של חברים החודש: ${self.friend_spend():.2f} מתוך ${float(db.get_cfg()["month_usd"]):.0f}")
         return "\n".join(lines)
 
     def friend_spend(self):
@@ -651,17 +651,19 @@ class Bot:
         today = now.strftime("%Y-%m-%d")
         if st.get("qa_day") != today:
             st["qa_day"], st["qa_count"] = today, 0
-        cap = 40 if cid is None else FRIEND_QA_PER_DAY
+        cfg = db.get_cfg()
+        cap = 40 if cid is None else int(cfg["qa_per_day"])
         if cid is not None and db.enabled():          # questions from the site count too
             try:
                 st["qa_count"] = db.count_today(cid)
             except Exception as ex:
                 print("count failed:", ex)
-        if st["qa_count"] >= cap:
-            reply_to(f"הגעת למכסת השאלות להיום ({cap}). אפשר /now בכל רגע.")
+        if cid is not None and self.friend_spend() >= float(cfg["month_usd"]):
+            reply_to("השאלות החופשיות של כל המשתמשים נגמרו לחודש הזה, ויחזרו ב-1 בחודש. "
+                     "התחזית וההתראות ממשיכות כרגיל, ואפשר /now בכל רגע 🙂")
             return
-        if cid is not None and self.friend_spend() >= FRIEND_QA_MONTH_USD:
-            reply_to("השאלות החופשיות נגמרו לחודש הזה 🙂 אפשר /now בכל רגע.")
+        if st["qa_count"] >= cap:
+            reply_to(f"הגעת למכסת השאלות להיום ({cap}). מחר אפשר לשאול שוב, ו-/now עובד בכל רגע.")
             return
         if not self.an or not self.models or key not in self.an["locations"]:
             reply_to("עוד אין לי נתונים, נסה/י בעוד כמה דקות.")

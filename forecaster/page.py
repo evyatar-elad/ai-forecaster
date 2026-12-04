@@ -164,6 +164,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .sh{font-size:1rem;margin:14px 0 6px}#sMap{height:220px;border-radius:12px;margin:6px 0}
 .smsg{font-weight:600}.res button{display:block;width:100%;text-align:start;margin:3px 0}
 .au{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;font-size:.88rem}.au button{margin:4px 4px 0 0}
+.logo{width:1.5em;height:1.5em;vertical-align:-.35em;margin-inline-end:.3em;border-radius:50%}
 .tagline{margin:-4px 2px 12px;font-size:.95rem;color:var(--mute)}.tl1{margin:0 0 6px;font-size:.95rem}
 .tl2{display:flex;flex-wrap:wrap;gap:6px}.tl2 span{font-size:.8rem;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
 .src{font-size:.7rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-inline-start:4px}
@@ -442,7 +443,12 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
   <p id="sMsg" class="smsg"></p>
   <button type="button" id="sSave" class="pri">לשמור</button>
   <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
-  <div id="adm" hidden><h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
+  <div id="adm" hidden><h3 class="sh">💬 מכסת שאלות חופשיות (רק אצלך)</h3>
+  <p><label>שאלות ביום לכל משתמש <input id="cQ" type="number" min="0" max="50" style="width:4em"></label></p>
+  <p><label>תקרה חודשית לכל המשתמשים יחד ($) <input id="cUsd" type="number" min="0" max="500" step="1" style="width:5em"></label></p>
+  <p class="mute" id="cSpent"></p>
+  <p><button type="button" id="cSave" class="tb">לשמור מכסות</button> <span id="cMsg" class="mute"></span></p>
+  <h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>
 <dialog id="chatDlg"><form method="dialog" class="dlg">
@@ -458,9 +464,11 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              '<span id="notMineWhy">לתחזית מדויקת לבית שלך, התראות בטלגרם ושאלות חופשיות - '
              '<a href="#" id="joinA">להרשמה</a>.</span></div>')
     P.append("<script>" + EARLY_JS + "</script>")
-    P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
+    P.append('<header><h1><img src="logo-64.png" alt="" class="logo">חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     P.append('<p class="tagline">סורק את המכ"ם בזמן אמת, מצליב 7 מודלים עולמיים ומשתפר באמצעות השוואת תוצאות האמת</p>')
+    P.append('<div id="inst" class="card" hidden><span id="instTxt"></span> '
+             '<button type="button" id="instGo" class="tb" hidden>📲 להתקין</button> <button type="button" id="instNo" class="tb">לא עכשיו</button></div>')
     if status:
         P.append(f'<div class="card" style="background:var(--warn)">{e(status)}</div>')
 
@@ -688,7 +696,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    try{{ if(ME) localStorage.setItem('fc_mypage', myPage()); }}catch(err){{}}
    marks();
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
-     $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }}
+     $('qLeft').textContent = ME.all_used ? 'השאלות של כל המשתמשים נגמרו לחודש הזה' : 'נשארו היום '+ME.qa_left+' שאלות'; }}
    if(ME && ME.owner) {{ $('adm').hidden=false; $('homeSec').hidden=true; }} }}
  function fcMe(){{try{{var ok=localStorage.getItem('fc_token');for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token$/.test(localStorage.key(i)))ok=1;return ok?JSON.parse(localStorage.getItem('fc_me')||'null'):null}}catch(e){{return null}}}}
  function loadMe(){{ if(!TOKEN && !JWT) return;
@@ -702,6 +710,22 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  showMe();
  $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
  $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
+ // install as an app: Android/Chrome offers a real prompt; iPhone needs Share -> Add to Home Screen
+ try{{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); }}catch(err){{}}
+ (function(){{ var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+   var no=false; try{{ no = +localStorage.getItem('fc_inst_no') > Date.now(); }}catch(err){{}}
+   if(standalone || no) return;
+   function later(){{ $('inst').hidden=true; try{{ localStorage.setItem('fc_inst_no', Date.now()+14*864e5); }}catch(err){{}} }}
+   $('instNo').onclick=later;
+   var ios=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform=='MacIntel' && navigator.maxTouchPoints>1);
+   if(ios){{ $('instTxt').innerHTML='📲 <b>להוסיף את החזאי כאפליקציה:</b> בספארי לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה), ואז "הוספה למסך הבית".';
+     $('inst').hidden=false; return; }}
+   var ev=null;
+   window.addEventListener('beforeinstallprompt', function(e){{ e.preventDefault(); ev=e;
+     $('instTxt').innerHTML='📲 <b>אפשר להתקין את החזאי כאפליקציה</b> - נפתח מהמסך הראשי כמו כל אפליקציה.';
+     $('instGo').hidden=false; $('inst').hidden=false; }});
+   $('instGo').onclick=function(){{ if(!ev) return; ev.prompt(); ev.userChoice.then(function(){{ $('inst').hidden=true; }}); }};
+   window.addEventListener('appinstalled', function(){{ $('inst').hidden=true; }}); }})();
  if($('joinA')) $('joinA').onclick=function(ev){{ ev.preventDefault(); $('setDlg').showModal(); }};
  $('setBtn').onclick=function(){{ $('setDlg').showModal(); if(ME && ME.owner) loadAdm();
    if(ME && ME.lat!=null && !pin) setTimeout(function(){{ setPin(ME.lat,ME.lon,15); msg(''); }},50); }};
@@ -732,7 +756,12 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
+ $('cSave').onclick=function(){{ $('cMsg').textContent='שומר...';
+   api('admin_cfg',{{qa_per_day:+$('cQ').value, month_usd:+$('cUsd').value}}).then(function(r){{ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; }})
+   .catch(function(){{ $('cMsg').textContent='שגיאה'; }}); }};
  function loadAdm(){{ api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
+   if(r.cfg){{ $('cQ').value=r.cfg.qa_per_day; $('cUsd').value=r.cfg.month_usd;
+     $('cSpent').textContent='הוצאה החודש על שאלות של משתמשים: $'+r.spent+' מתוך $'+r.cfg.month_usd+' (השאלות שלך לא נספרות).'; }}
    if(!r.users||!r.users.length){{ L_.textContent='אין עדיין משתמשים.'; return; }}
    r.users.forEach(function(u){{ var d=document.createElement('div'); d.className='au';
      var t=document.createElement('div'); t.innerHTML='<b></b> · <span></span><br><span class="mute"></span>';
@@ -795,6 +824,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
            '<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache">'
            '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
            '<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap" rel="stylesheet">'
+           '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="favicon-48.png">'
+           '<link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#2a7fc8">'
+           '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
+           '<meta name="apple-mobile-web-app-title" content="חזאי AI">'
            f'<title>חזאי AI של אביתר</title><style>{CSS}</style></head><body><main>{"".join(P)}'
            f'<div class="layout"><div class="col">{"".join(A)}</div><div class="col wide">{"".join(B)}</div></div>'
            f'<div class="row2">{"".join(E)}</div>'
