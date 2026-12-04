@@ -169,6 +169,30 @@ def radar_until(rad, now):
     return (horizon - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
 
 
+def start_range(t, now, rad=None):
+    """rain the radar sees coming: arrival as a range, never one exact minute. Cells
+    often arrive early (they grow, move faster than the extrapolation, the newest
+    radar picture is already 5-20 min old). Early bound = t - (picture age + 30% of
+    the lead time), at least 10 min. -> (early, late) datetimes; early >= now."""
+    ts = t.timestamp() if hasattr(t, "timestamp") else t
+    lead = max(0, ts - now.timestamp()) / 60
+    age = (rad or {}).get("frame_age") or 10
+    unc = max(10, age + 0.3 * lead)
+    early = max(now.timestamp(), ts - unc * 60)
+    return datetime.fromtimestamp(early, now.tzinfo), datetime.fromtimestamp(ts, now.tzinfo)
+
+
+def start_when(t, now, rad=None):
+    """'בדקות הקרובות' / 'בין 13:50 ל-14:10' / 'סביב 15:30' (more than an hour away)."""
+    a, b = start_range(t, now, rad)
+    if (b - now).total_seconds() > 60 * 60:
+        return f"סביב {b:%H:%M}"
+    if (a - now).total_seconds() < 8 * 60:
+        return f"כבר בדקות הקרובות (לכל המאוחר ב-{b:%H:%M})"
+    a = a.replace(minute=a.minute // 5 * 5, second=0)
+    return f"בין {a:%H:%M} ל-{b:%H:%M}"
+
+
 def now_sentence(rad, now):
     """the headline sentence from the radar (next 2 hours)."""
     if not rad:
@@ -200,8 +224,7 @@ def _now_core(rad, now):
         return f"יורד עכשיו {w}. {end}"
     if rad["start"]:
         w = R.RAIN[R.rate_key(max(rad["peak"], 0.2))][0]
-        mins = round((rad["start"] - now.timestamp()) / 300) * 5
-        when = f"בעוד כ-{max(5, mins)} דק' ({_local(rad['start']):%H:%M})" if mins <= 60 else f"סביב {_local(rad['start']):%H:%M}"
+        when = start_when(rad["start"], now, rad)
         if rad["stop"]:
             tail = f", עד סביב {_local(rad['stop']):%H:%M}"
         elif rad.get("stop_model"):
@@ -360,9 +383,8 @@ def summary(hours, rad, now):
         if wet is None:
             out["head"] = "בלי גשם ב-36 השעות הקרובות"
         elif wet["src"] == "radar":
-            mins = max(5, round((wet["t"] - now).total_seconds() / 300) * 5)
             w = R.RAIN[wet["show"]][0]
-            when = f"בעוד כ-{mins} דק' ({wet['t']:%H:%M})" if mins <= 60 else f"סביב {wet['t']:%H:%M}"
+            when = start_when(wet["t"], now, rad)
             out["head"] = f"{w} מתחיל {when}"
             out["exp"] = int(wet["t"].timestamp())
         else:

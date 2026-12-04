@@ -2,7 +2,7 @@
 Short, scannable, same vocabulary as the web page (render.py)."""
 import html
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from . import config, render as R, timeline as T
 from .analysis import _local
@@ -276,6 +276,9 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
         r = an["locations"][k0]["radar"] or {}
         end = (f", עד בערך {_local(r['stop']):%H:%M}" if r.get("stop")
                else (f", כנראה עד {_hm(r['stop_model'])}" if r.get("stop_model") else ""))
-        out.append((f"{icon} <b>{word} {where} בעוד כ-{mins} דק'</b>\n"
-                    f"סביב {_local(t0):%H:%M}{end} · {expl}", True))
+        ea, _ = T.start_range(t0, datetime.fromtimestamp(now_ts, config.TZ), r)
+        soon = max(0, round((ea.timestamp() - now_ts) / 300) * 5)
+        head = f"{word} {where} " + (f"כבר בדקות הקרובות" if soon < 8 else f"יכול להתחיל כבר בעוד כ-{soon} דק'")
+        out.append((f"{icon} <b>{head}</b>\n"
+                    f"לכל המאוחר סביב {_local(t0):%H:%M}{end} · {expl}", True))
     return out

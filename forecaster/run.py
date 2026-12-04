@@ -185,7 +185,9 @@ class Bot:
     def step_radar(self):
         try:
             gauges = {}
-            for k, st in (((self.ims or {}).get("map") or {}).items()):
+            # right after a restart self.ims is still empty: use the saved station map
+            smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
+            for k, st in smap.items():
                 if st.get("lat") is not None:
                     gauges[str(st["id"])] = (st["lat"], st["lon"])
             r = radar.run(self.s, gauges)
