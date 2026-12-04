@@ -439,6 +439,13 @@ class Bot:
             telegram.send_to(chat, "הקישור לא בתוקף. אפשר ליצור חדש באתר (⚙️ הגדרות).")
             return
         owner = chat == self.state.get("tg_chat")
+        dup = self.by_chat(chat)
+        if db.enabled() and dup and dup != pid:      # wrote to the bot before linking: one person, one profile
+            try:
+                db.drop_duplicate(pid, dup)
+                self.users.pop(dup, None)
+            except Exception as ex:
+                print("duplicate cleanup failed:", ex)
         if db.enabled():
             try:
                 db.set_cols(pid, chat=int(chat))
@@ -558,6 +565,23 @@ class Bot:
             return
         cid = self.by_chat(ev["chat"])
         u = self.users.get(cid) if cid else None
+        if u is not None and (ev.get("data") or "").startswith("tg:"):
+            telegram.send_to(ev["chat"], "את/ה כבר רשום/ה כאן 🙂 /now לתחזית.")
+            return
+        if u is None and ev.get("data") == "tg:site":   # already signed up on the site
+            telegram.send_to(ev["chat"], "מעולה! כדי לחבר את הטלגרם לחשבון שלך באתר:\n"
+                             "1. נכנסים לאתר ולוחצים ⚙️ הגדרות\n"
+                             "2. לוחצים \"📲 לחבר את הטלגרם\"\n"
+                             "3. טלגרם נפתח, ולוחצים כאן התחל (Start)\n"
+                             "זהו - מאותו רגע תחזיות והתראות יגיעו גם לכאן.",
+                             markup={"inline_keyboard": [[{"text": "🌦 לאתר", "url": messages.PAGE}]]})
+            return
+        if u is None and ev.get("data") != "tg:new":    # first message: site user or new here?
+            telegram.send_to(ev["chat"], f"היי {html.escape(ev.get('name', ''))}! זה החזאי האישי של אביתר. "
+                             "כבר נרשמת באתר?",
+                             markup={"inline_keyboard": [[{"text": "✅ כן, נרשמתי באתר", "callback_data": "tg:site"}],
+                                                         [{"text": "🆕 לא, להירשם כאן", "callback_data": "tg:new"}]]})
+            return
         if u is None:                               # a new person in Telegram: ask the owner
             rec = {"status": "pending", "name": ev.get("name") or "?", "user": ev.get("user", ""),
                    "t": int(time.time()), "chat": ev["chat"]}

@@ -103,6 +103,13 @@ def get_cfg():
     return _cfg["v"]
 
 
+def drop_duplicate(keep_pid, dup_pid):
+    """a Telegram-only profile of someone who also signed up on the site: move its
+    question usage to the site profile and delete it."""
+    _req("PATCH", f"qa_usage?pid=eq.{dup_pid}", {"pid": keep_pid}, {"Prefer": "return=minimal"})
+    _req("DELETE", f"profiles?id=eq.{dup_pid}", None, {"Prefer": "return=minimal"})
+
+
 def put_contexts(items):
     """items: {key: text} -> upsert into contexts (read by the web function for the chat)."""
     rows = [{"key": k, "body": v, "updated_at": datetime.now(config.TZ).isoformat()} for k, v in items.items()]
