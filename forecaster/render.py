@@ -246,7 +246,7 @@ def rule_forecast(an, now):
     return {"today": "", "tomorrow": "", "hours": [], "bike_tip": "",
             "wear": wear_at("home"),
             "reliability": None, "others": "",
-            "jlm": {"today": "", "tomorrow": "", "hours": [], "wear": wear_at("givat_shaul"), "reliability": None, "days": []},
+            "jlm": {"today": "", "tomorrow": "", "hours": [], "wear": wear_at("katamon"), "reliability": None, "days": []},
             "days": [], "tech": "", "_rules": True}
 
 

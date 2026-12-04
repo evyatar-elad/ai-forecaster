@@ -194,7 +194,7 @@ DAILY_VARS = ["temperature_2m_max", "temperature_2m_min", "apparent_temperature_
 OUTLOOK_MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
 
 
-OUTLOOK_POINTS = {"dan": "home", "jlm": "givat_shaul"}
+OUTLOOK_POINTS = {"dan": "home", "jlm": "katamon"}
 
 
 def fetch_outlooks(session=None, days=10):

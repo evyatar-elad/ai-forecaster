@@ -92,6 +92,9 @@ img{max-width:100%;height:auto;border-radius:10px}
 #tip{position:fixed;z-index:9;max-width:260px;background:var(--ink);color:var(--bg);font-size:.85rem;padding:8px 10px;border-radius:10px;display:none;pointer-events:none}
 ul{margin:6px 0;padding-inline-start:20px}
 .topbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+.vsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-inline-end:auto}
+.vsw button{border:0;background:var(--card);color:var(--ink);padding:5px 12px;font:inherit;cursor:pointer}
+.vsw button.on{background:var(--ink);color:var(--card);font-weight:600}
 .tb{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;cursor:pointer}
 .pri{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 32px)}
@@ -396,6 +399,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     loc = an["locations"][key]
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
     title = "מרכז ת\"א" if key == "home" else config.LOCATIONS[key][0]
+    view = "tlv" if key == "home" else "jlm" if key == "katamon" else "mine"
+    public = key in ("home", "katamon")
     # Jerusalem homes: the forecaster's Jerusalem texts, hours, clothes, reliability and days
     fc = R.region_fc(fc, region)
     txt = fc
@@ -406,7 +411,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     A, B, D = [], [], []      # first row: now | today's hours ; D = expanders
     presets = "".join(f'<option value="{config.PRESETS[k][1]},{config.PRESETS[k][2]}">'
                       f'{e(config.PRESETS[k][0].replace("בית - ", ""))}</option>' for k in config.BASE_KEYS)
-    P.append(f"""<div class="topbar"><span id="hello" class="mute"></span>
+    sw = "".join(f'<button type="button" data-v="{v}"{" class=on" if v == view else ""}{" hidden id=vMine" if v == "mine" else ""}>{l}</button>'
+                 for v, l in (("tlv", "תל אביב"), ("jlm", "ירושלים"), ("mine", "🏠 הבית שלי")))
+    P.append(f"""<div class="topbar"><span class="vsw">{sw}</span><span id="hello" class="mute"></span>
 <button type="button" class="tb" id="chatBtn">💬 לשאול את החזאי</button>
 <button type="button" class="tb" id="setBtn">⚙️ הגדרות</button></div>
 <dialog id="setDlg"><form method="dialog" class="dlg">
@@ -441,7 +448,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
   <div id="ans" class="ans"></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>""")
-    P.append('<div id="notMine" class="card" hidden>👋 זה הדף של אביתר (מרכז ת"א). <span id="notMineWhy"></span></div><header><h1>🌦 חזאי AI של אביתר</h1>'
+    P.append(f'<div id="notMine" class="card"{"" if public else " hidden"}>📍 תחזית כללית ל{"מרכז תל אביב" if key == "home" else "ירושלים (קטמון הישנה)"}. '
+             '<span id="notMineWhy">לתחזית מדויקת לבית שלך, התראות בטלגרם ושאלות חופשיות - '
+             '<a href="#" id="joinA">להרשמה</a>.</span></div>')
+    P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     P.append('<p class="tagline">סורק את המכ"ם בזמן אמת, מצליב 7 מודלים עולמיים ומשתפר באמצעות השוואת תוצאות האמת</p>')
     if status:
@@ -555,7 +565,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     # ---- expanders ----
     own = key == "home"         # Jerusalem / Givatayim / Or Yehuda: only on the owner's page
     jl = fc.get("jlm") or {}
-    jh = T.build(an, fc, now, loc="givat_shaul", region="jlm", n=24)
+    jh = T.build(an, fc, now, loc="katamon", region="jlm", n=24)
     jp = [f'<div class="place2"><b>{e(an["locations"][k]["name"])}</b><br>{e(T.now_sentence(an["locations"][k]["radar"], now))}</div>'
           for k in ("givat_shaul", "katamon")]
     if own: D.append('<details class="card owneronly" hidden><summary>⛰ ירושלים</summary>' + "".join(jp)
@@ -628,9 +638,18 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  function api(action, extra){{ return fetch(FN,{{method:'POST',headers:{{'Content-Type':'application/json'}},
    body:JSON.stringify(Object.assign({{token:TOKEN, jwt:JWT, action:action}}, extra||{{}}))}}).then(function(r){{return r.json()}}); }}
  function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
+ function view(){{ try{{ return localStorage.getItem('fc_view')||''; }}catch(err){{ return ''; }} }}
+ // which page to open on the main address: the saved choice, else the person's home
+ function want(){{ var v=view(); if(v=='tlv') return 'home'; if(v=='jlm') return 'katamon';
+   if(ME && ME.status=='ok' && ME.page && !ME.owner) return ME.page; return null; }}
+ if(KEY=='home' && view()=='jlm' && !/me=1/.test(location.search)) location.replace(url('katamon'));
+ document.querySelectorAll('.vsw button').forEach(function(b){{ b.onclick=function(){{ var v=b.getAttribute('data-v');
+   try{{ localStorage.setItem('fc_view', v); }}catch(err){{}}
+   var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : (ME && ME.page) || 'home';
+   if(t!=KEY) location.href=url(t); }}; }});
  var $=function(i){{return document.getElementById(i)}};
  var MAP=null, dotsDone=false;
- function addDots(){{ if(!MAP || dotsDone || !(KEY!='home' || (ME && ME.owner))) return; dotsDone=true;
+ function addDots(){{ if(!MAP || dotsDone || !(KEY.charAt(0)=='u' || (KEY=='home' && ME && ME.owner))) return; dotsDone=true;
    {pts}.forEach(function(p){{L.circleMarker(p,{{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}}).addTo(MAP)}}); }}
  var AREAS=[{{n:'גוש דן',lat:32.07,lon:34.80,km:12}},{{n:'ירושלים',lat:31.78,lon:35.20,km:9}}];
  function kmTo(a,b,c,d){{ var r=Math.PI/180, x=(d-b)*r*Math.cos((a+c)/2*r), y=(c-a)*r; return 6371*Math.sqrt(x*x+y*y); }}
@@ -648,9 +667,11 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    $('setNo').hidden=!!ME; $('setWait').hidden=!(ME && !ok); $('setYes').hidden=!ok; $('chatNo').hidden=ok; $('chatYes').hidden=!ok;
    if(ok) $('tgRow').hidden=!!ME.telegram;
    document.querySelectorAll('.owneronly').forEach(function(el){{ el.hidden=!(ME && ME.owner); }});
-   $('notMine').hidden=!(ME && !ME.owner && KEY=='home');
-   if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, יופיע כאן הדף שלכם.'
-       : (ME.has_home ? 'הדף של הבית שלכם נבנה עכשיו ויופיע תוך כ-10 דקות.' : 'כדי לקבל דף לבית שלכם: ⚙️ הגדרות.');
+   var pub=(KEY=='home' || KEY=='katamon');
+   $('notMine').hidden=!pub || !!(ME && (ME.owner || (ME.status=='ok' && ME.page)));
+   if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, תקבלו תחזית מדויקת לבית שלכם.'
+       : (ME.has_home ? 'הדף של הבית שלכם נבנה עכשיו ויופיע תוך כ-10 דקות.' : 'לתחזית מדויקת לבית שלכם: ⚙️ הגדרות.');
+   $('vMine').hidden=!(ME && ME.status=='ok' && ME.page && !ME.owner);
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
      $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }}
    if(ME && ME.owner) {{ $('adm').hidden=false; $('homeSec').hidden=true; }} }}
@@ -658,12 +679,13 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    api('me').then(function(me){{ if(me && !me.error){{ ME=me; showMe();
      var asked=false; try{{asked=sessionStorage.getItem('fc_asked')}}catch(err){{}}
      if(me.status=='ok' && !me.has_home && !asked){{ try{{sessionStorage.setItem('fc_asked','1')}}catch(err){{}} msg('כתבו את הכתובת ולחצו "למצוא במפה"'); $('setDlg').showModal(); }}
-     if(me.status=='ok' && me.page && me.page!=KEY) fetch(url(me.page),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(me.page)); }}); }}
+     var t=want(); if(KEY=='home' && t && t!=KEY && !/me=1/.test(location.search)) fetch(url(t),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(t)); }}); }}
    else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} }} }}).catch(function(){{}}); }}
  if(SB) SB.auth.getSession().then(function(r){{ var se=r.data && r.data.session; if(se) JWT=se.access_token; loadMe(); }}); else loadMe();
  showMe();
  $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
  $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
+ $('joinA').onclick=function(ev){{ ev.preventDefault(); $('setDlg').showModal(); }};
  $('setBtn').onclick=function(){{ $('setDlg').showModal(); if(ME && ME.owner) loadAdm();
    if(ME && ME.lat!=null && !pin) setTimeout(function(){{ setPin(ME.lat,ME.lon,15); msg(''); }},50); }};
  $('chatBtn').onclick=function(){{ $('chatDlg').showModal(); if(ME) $('q').focus(); }};

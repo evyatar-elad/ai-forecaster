@@ -171,7 +171,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     if show_jlm:
         jlm = fc.get("jlm") or {}
         jl = jlm.get("tomorrow") if kind == "evening" else jlm.get("today")
-        jr = an["locations"]["givat_shaul"].get("radar")
+        jr = an["locations"]["katamon"].get("radar")
         out.append(LINE)
         if kind != "evening" and jr:
             out.append(f"⛰ <b>ירושלים עכשיו:</b> {e(T.now_sentence(jr, now))}")

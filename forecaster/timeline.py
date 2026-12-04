@@ -64,10 +64,19 @@ def build(an, fc, now, loc="home", region="dan", n=48):
             steps[0] = (steps[0][0], max(radar["rate"], 0.2), steps[0][2])
         horizon = datetime.fromtimestamp(radar["horizon"] + 600, now.tzinfo)
         first_hour = (horizon - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        # what the forecast says for the radar range (rain forming in place, which radar can't see):
+        # only a separate warning line, never part of the radar timeline
+        pre = 0
+        t = base
+        while t < first_hour:
+            h = ai_hours.get(_hour_key(t)[:13])
+            if t + timedelta(hours=1) > now and h and h["rain"] != "none":
+                pre = max(pre, h.get("chance") or 0)
+            t += timedelta(hours=1)
         for sg in _radar_segments(steps, now, first_hour):
             mo = outlook.get(sg["t"].strftime("%Y-%m-%dT%H"))
             rows.append({"t": sg["t"], "end": sg["end"], "src": "radar", "rain": sg["rain"], "show": sg["rain"],
-                         "on_off": sg["on_off"], "chance": None, "note": "",
+                         "on_off": sg["on_off"], "chance": None, "note": "", "pre": pre,
                          "temp": mo and mo["temp"], "feels": mo and mo["feels"], "gust": mo and mo["gust"],
                          "cloud": mo and mo["cloud"]})
     for i in range(n):
@@ -310,6 +319,11 @@ def summary(hours, rad, now):
             parts = [f"{'עכשיו' if h['t'] <= now else format(h['t'], '%H:%M')}-{h['end']:%H:%M} "
                      f"{R.rain_phrase(h['show'], h['on_off'])}" for h in wet_r[:3]]
             out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): " + ", ".join(parts)
+        pre = max((h.get("pre") or 0 for h in radar_rows), default=0)
+        if not wet_r and pre >= 40:
+            out["radar"] += (f". ⚠️ לפי התחזית ייתכן גשם שמתפתח במקום, שהמכ\"ם עוד לא יכול לראות - "
+                             f"{chance_text(pre)}")
+            out["pre"] = pre
         if strong:
             out["radar"] += ". ⚠️ יש גשם חזק בסביבה - יכול להתחזק או להגיע מהר מהצפוי"
 

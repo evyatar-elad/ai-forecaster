@@ -728,7 +728,7 @@ class Bot:
         static = os.path.join(ROOT, "static")
         if os.path.isdir(static):
             shutil.copytree(static, SITE, dirs_exist_ok=True)
-        places = [("home", "מרכז ת\"א (אביתר)")] + [
+        places = [("home", "מרכז ת\"א (אביתר)"), ("katamon", "ירושלים")] + [
             (k, config.LOCATIONS[k][0]) for k in config.LOCATIONS
             if k.startswith("u") and k in self.an["locations"] and self.an["locations"][k].get("outlook")]
         for key, _lbl in places:

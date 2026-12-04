@@ -17,7 +17,7 @@ LOCATIONS = {
 }
 REGIONS = {"dan": "גוש דן", "jlm": "ירושלים"}
 BASE_KEYS = list(LOCATIONS)          # the fixed points; friends' homes are added at runtime
-REGION_REP = {"dan": "home", "jlm": "givat_shaul"}
+REGION_REP = {"dan": "home", "jlm": "katamon"}
 PRESETS = {k: LOCATIONS[k] for k in BASE_KEYS}
 
 
