@@ -20,7 +20,7 @@ from datetime import datetime
 
 import requests
 
-from . import ai, analysis, config, db, ims, maps, messages, models, page, radar, render, telegram, timeline, verify
+from . import ai, analysis, config, db, ims, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -121,7 +121,8 @@ class Bot:
         last = self.state.get("models_t", 0)
         if not self.models:                         # restart: reuse the saved data if still fresh
             self.models = load(os.path.join(DATA, "models.json"), None)
-        missing = [k for k in config.LOCATIONS if k not in ((self.models or {}).get("hours") or {})]
+        models.alias_homes(self.models)             # homes use the nearest fixed point (new homes at once)
+        missing = [k for k in config.BASE_KEYS if k not in ((self.models or {}).get("hours") or {})]
         fresh = time.time() - last < 55 * 60
         if self.models and fresh and not missing:
             return False
@@ -135,6 +136,7 @@ class Bot:
             self.state["models_t"] = int(time.time())
             self.state.pop("models_error", None)
             save(os.path.join(DATA, "models.json"), self.models)
+            models.alias_homes(self.models)
             self.status = ""
         except Exception as e:
             msg = f"{e.__class__.__name__}: {e}"[:300]
@@ -175,10 +177,20 @@ class Bot:
                     rec[k] = [o.get("time"), o.get("rain10"), o.get("temp"), o.get("wind")]
             append_log("ims", rec, now)
 
+    def step_rainbow(self, now):
+        """owner-only trial: Rainbow.ai nowcast above the two verification gauges."""
+        smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
+        st = {str(v["id"]): (v["lat"], v["lon"]) for v in smap.values() if v.get("lat") is not None}
+        rb = self.state.setdefault("rainbow", {})
+        rec = rainbow.run(self.s, st, rb)
+        if rec:
+            append_log("rainbow", rec, now)
+
     def step_verify(self):
         if self.verify and time.time() - self.state.get("verify_t", 0) < 6 * 3600:
             return
         self.verify = verify.run(DATA)
+        self.verify["radars"] = verify.radar_compare(DATA, (self.state.get("rainbow") or {}).get("start"))
         self.state["verify_t"] = int(time.time())
         save(os.path.join(DATA, "verification.json"), self.verify)
 
@@ -205,6 +217,7 @@ class Bot:
             rec[k] = [p["rate"], p["near"]]
         if self.radar.get("gauges"):
             rec["gauges"] = self.radar["gauges"]      # radar above each IMS station (station id -> mm/h)
+            rec["gauges_fc"] = self.radar.get("gauges_fc")   # our nowcast there for +30/+60 min
         append_log("radar", rec, now)
 
     def log_fc(self, now):
@@ -740,7 +753,7 @@ class Bot:
             self._safe("page " + key, page.build, os.path.join(SITE, name), self.an, self.fc,
                        self.state.get("ai_meta"), self.radar, now, self.status, outlook_days=self.outlook,
                        ims=self.ims, bot_user=self.state.get("tg_user"), verify_data=self.verify,
-                       key=key, places=places)
+                       key=key, places=places, rb_state=self.state.get("rainbow"))
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
@@ -765,6 +778,7 @@ class Bot:
         new_radar = self._safe("radar", self.step_radar)
         self._safe("users", self.sync_users)
         self._safe("ims", self.step_ims, now)
+        self._safe("rainbow", self.step_rainbow, now)
         self._safe("verify", self.step_verify)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, self.state.get("report"),
                         self.radar_factor())

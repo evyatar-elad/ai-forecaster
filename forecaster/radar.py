@@ -203,12 +203,15 @@ def run(session=None, extra=None):
             "max15": point_series(grid, [rates[-1]], lat, lon, rad_km=15)[0][1],
         }
     # radar right above the rain gauges, to learn how much the radar under/over-estimates
-    gauges = {}
+    gauges, gauges_fc = {}, {}
     for name, (glat, glon) in (extra or {}).items():
         pt = point_series(grid, [rates[-1]], glat, glon, rad_km=1)[0]
         gauges[name] = pt[0]
+        # our own extrapolation above the gauge, +30 and +60 min (to compare nowcasts)
+        f = point_series(grid, [fc[2], fc[5]], glat, glon, rad_km=1)
+        gauges_fc[name] = [f[0][0], f[1][0]]
     wet = rates[-1] > 0.2
-    return {"gauges": gauges,
+    return {"gauges": gauges, "gauges_fc": gauges_fc,
         "time": times[-1],
         "frames": len(frames),
         "motion": {"speed_kmh": round(speed), "from_deg": round(from_deg)},

@@ -45,7 +45,9 @@ def _get(url, params, session, tries=3):
 
 
 def _coords():
-    keys = list(config.LOCATIONS)
+    # only the fixed points: the models see ~10 km anyway, so homes borrow the nearest
+    # fixed point (alias_homes) and the cost does not grow with the number of users
+    keys = list(config.BASE_KEYS)
     lats = ",".join(str(config.LOCATIONS[k][1]) for k in keys)
     lons = ",".join(str(config.LOCATIONS[k][2]) for k in keys)
     elev = ",".join(str(config.LOCATIONS[k][4]) for k in keys)
@@ -173,6 +175,29 @@ def summarize(det, ens):
             hours.append(row)
         out[k] = hours
     return out
+
+
+def nearest_base(k):
+    _n, lat, lon, reg, _e = config.LOCATIONS[k]
+    cands = [b for b in config.BASE_KEYS if config.LOCATIONS[b][3] == reg] or list(config.BASE_KEYS)
+    return min(cands, key=lambda b: (config.LOCATIONS[b][1] - lat) ** 2
+               + ((config.LOCATIONS[b][2] - lon) * 0.85) ** 2)
+
+
+def alias_homes(m):
+    """give every home the model data of the nearest fixed point (same region)."""
+    if not m or not m.get("hours"):
+        return m
+    h = m["hours"]
+    for k in list(h):
+        if k not in config.BASE_KEYS:
+            del h[k]
+    for k in config.LOCATIONS:
+        if k not in config.BASE_KEYS:
+            b = nearest_base(k)
+            if b in h:
+                h[k] = h[b]
+    return m
 
 
 def run(session=None):

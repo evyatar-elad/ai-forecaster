@@ -167,3 +167,86 @@ def digest_lines(v, place="Tel Aviv"):
         lines.append(f"Radar vs gauge at Tel Aviv coast: the gauge measured {rb['ratio']}x what the radar showed "
                      f"({rb['hours']} wet hours). Read radar intensities with this in mind.")
     return lines + jl
+
+
+# ---------- two radar nowcasts against the gauges (owner-only trial) ----------
+GAUGE_KEYS = {"178": "home", "22": "givat_shaul"}     # station id -> key in log/ims-*.jsonl
+NOW_WET = 0.3          # mm/h: the nowcast says "rain"
+GAUGE_WET = 0.1        # mm in 10 minutes: the gauge says "rain"
+
+
+def _jsonl(data_dir, name):
+    for path in sorted(glob.glob(os.path.join(data_dir, "log", f"{name}-*.jsonl"))):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    pass
+
+
+def radar_compare(data_dir, start=None):
+    """RainViewer (ours) vs Rainbow.ai, now / +30 / +60 min, against 10-minute gauge rain.
+    -> {"start", "end", "n_rainbow", "sources": {src: {lead: {hit, miss, fa, n, csi}}},
+        "disagree": {"n", "rv", "rb"}, "wet": n}"""
+    if not start:
+        return None
+    gauge = {}                         # (sid, end-of-interval ts) -> mm
+    for r in _jsonl(data_dir, "ims"):
+        for sid, k in GAUGE_KEYS.items():
+            v = r.get(k)
+            if v and v[1] is not None:
+                try:
+                    gauge[(sid, int(datetime.fromisoformat(v[0]).timestamp()))] = v[1]
+                except ValueError:
+                    pass
+    rv = {}                            # (sid, frame ts) -> [now, +30, +60]
+    for r in _jsonl(data_dir, "radar"):
+        if r["t"] < start - 3600:
+            continue
+        g, gf = r.get("gauges") or {}, r.get("gauges_fc") or {}
+        for sid in GAUGE_KEYS:
+            if sid in g:
+                rv[(sid, r["t"] // 600 * 600)] = [g[sid]] + list(gf.get(sid) or [None, None])
+    rb = {}                            # (sid, fetch ts rounded to 10 min) -> [now, +30, +60]
+    for r in _jsonl(data_dir, "rainbow"):
+        for sid, v in (r.get("pts") or {}).items():
+            rb[(sid, (r["t"] + 300) // 600 * 600)] = v
+    leads = {"now": 0, "30": 1, "60": 2}
+    score = {src: {ld: {"hit": 0, "miss": 0, "fa": 0, "n": 0} for ld in leads} for src in ("rv", "rb")}
+    dis = {"n": 0, "rv": 0, "rb": 0}
+    wet = 0
+    for (sid, T), mm in gauge.items():
+        if T < start:
+            continue
+        truth = mm >= GAUGE_WET
+        both = {}
+        for ld, i in leads.items():
+            mins = 30 * i
+            # RainViewer frame labelled T matches the gauge interval ending at T;
+            # Rainbow fetched at T-10 gives the minutes [T-10, T)
+            p_rv = rv.get((sid, T - mins * 60))
+            p_rb = rb.get((sid, T - 600 - mins * 60))
+            for src, p in (("rv", p_rv), ("rb", p_rb)):
+                val = p[i] if p and len(p) > i else None
+                if val is None:
+                    continue
+                pred = val >= NOW_WET
+                c = score[src][ld]
+                c["n"] += 1
+                c["hit"] += pred and truth
+                c["miss"] += truth and not pred
+                c["fa"] += pred and not truth
+                if ld == "now":
+                    both[src] = pred
+        if truth:
+            wet += 1
+        if len(both) == 2 and both["rv"] != both["rb"]:
+            dis["n"] += 1
+            dis["rv" if both["rv"] == truth else "rb"] += 1
+    for src in score.values():
+        for c in src.values():
+            d = c["hit"] + c["miss"] + c["fa"]
+            c["csi"] = round(100 * c["hit"] / d) if d else None
+    return {"start": int(start), "end": int(start) + 30 * 86400, "wet": wet,
+            "n_rainbow": len(rb), "sources": score, "disagree": dis}

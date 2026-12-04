@@ -85,6 +85,7 @@ img{max-width:100%;height:auto;border-radius:10px}
 .mapbar{display:flex;align-items:center;gap:10px;margin:8px 0}
 .mapbar button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;cursor:pointer}
 #stale{display:none;background:var(--bad);border:1px solid #d33;padding:10px 12px;border-radius:12px}
+.sc{width:100%;border-collapse:collapse;font-size:.88rem}.sc th,.sc td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:center;vertical-align:top}.sc th:first-child{text-align:start}
 .mtable{display:flex;flex-direction:column;gap:4px;font-size:.88rem}
 .mrow{display:grid;grid-template-columns:110px 1fr 60px;gap:8px;align-items:center}
 .mrow .md{letter-spacing:1px;direction:ltr;text-align:right}
@@ -353,6 +354,39 @@ def wear_chips(w):
 
 
 # ---------- page ----------
+def radars_html(r, rb_state):
+    """owner-only: RainViewer (ours) vs Rainbow.ai against the IMS gauges."""
+    from datetime import datetime as _dt
+    rb_state = rb_state or {}
+    if not r:
+        why = rb_state.get("error") or "הניסוי עוד לא התחיל"
+        return f'<p class="mute">אין עדיין נתונים. {e(why)}</p>'
+    end = _dt.fromtimestamp(r["end"], config.TZ)
+    left = max(0, (r["end"] - int(_dt.now(config.TZ).timestamp())) // 86400)
+    out = [f'<p class="mute">ניסוי של חודש, עד {end:%d/%m} (עוד {left} ימים). נבדק מול מדי הגשם בתל אביב חוף ובגבעת רם, '
+           f'כל 10 דקות. "צדק" = אמר גשם ובאמת ירד, "פספס" = ירד והוא לא ראה, "שווא" = אמר גשם ולא ירד. '
+           f'ציון = כמה מתוך כל הפעמים שמישהו מהשניים (המכ"ם או התחנה) אמר "גשם" הם הסכימו. '
+           f'פרקי 10 דקות עם גשם בתחנות עד עכשיו: {r["wet"]}.</p>']
+    if rb_state.get("error"):
+        out.append(f'<p class="mute">⚠️ Rainbow: {e(rb_state["error"])}</p>')
+    names = {"rv": "RainViewer (היום)", "rb": "Rainbow.ai (ניסוי)"}
+    rows = ['<tr><th></th><th>עכשיו</th><th>בעוד 30 דק\'</th><th>בעוד שעה</th></tr>']
+    for src in ("rv", "rb"):
+        cells = []
+        for ld in ("now", "30", "60"):
+            c = r["sources"][src][ld]
+            cells.append(f'<td><b>{c["csi"] if c["csi"] is not None else "-"}{"%" if c["csi"] is not None else ""}</b><br>'
+                         f'<span class="mute">צדק {c["hit"]} · פספס {c["miss"]} · שווא {c["fa"]}</span></td>')
+        rows.append(f'<tr><th>{names[src]}</th>{"".join(cells)}</tr>')
+    out.append(f'<table class="sc">{"".join(rows)}</table>')
+    d = r["disagree"]
+    if d["n"]:
+        out.append(f'<p>כשהשניים לא הסכימו מה קורה עכשיו ({d["n"]} פעמים): RainViewer צדק {d["rv"]}, Rainbow צדק {d["rb"]}.</p>')
+    if r["wet"] < 30:
+        out.append('<p class="mute">עוד מעט גשם בתחנות - מוקדם להסיק. בסוף החודש: להחליף, להשאיר, או לשלב (למשל "גשם" כשאחד מהם רואה).</p>')
+    return "".join(out)
+
+
 def scores_html(v, region="dan"):
     """forecast vs the IMS rain gauge (Tel Aviv coast / Jerusalem), 3-24 hours ahead."""
     gname = "בתל אביב חוף" if region == "dan" else "בירושלים"
@@ -399,7 +433,7 @@ EARLY_JS = ("function fcMe(){try{var ok=localStorage.getItem('fc_token');for(var
 
 
 def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims=None, bot_user=None, verify_data=None,
-          key="home", places=None):
+          key="home", places=None, rb_state=None):
     """places: [(key, label)] for the "whose page" switch (saved in the browser)."""
     fc = fc or R.rule_forecast(an, now)
     loc = an["locations"][key]
@@ -610,6 +644,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + (f'<h2 style="margin-top:14px">ההסבר המקצועי של החזאי</h2><p>{e(fc["tech"])}</p>' if fc.get("tech") else "")
              + "</details>")
     D.append(f'<details class="card"><summary>📊 כמה צדקנו</summary>{scores_html(verify_data, region)}</details>')
+    if own:
+        D.append('<details class="card owneronly" hidden><summary>🧪 השוואת מכ"מים (רק אצלך)</summary>'
+                 f'{radars_html((verify_data or {}).get("radars"), rb_state)}</details>')
     model_name = (fc_meta or {}).get("model") or config.AI_MODEL
     when = f"{_local(fc_meta['t']):%H:%M}" if fc_meta else "-"
     st_names = ", ".join(sorted({v["name"] for v in ((ims or {}).get("map") or {}).values()}))
