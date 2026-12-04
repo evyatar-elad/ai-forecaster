@@ -829,6 +829,21 @@ def main():
     args = ap.parse_args()
     bot = Bot()
     bot.setup_telegram()
+    # a cancelled run (a restart after a code change) must not lose the data since the
+    # last commit: on SIGINT/SIGTERM save the state, commit and stop
+    import signal
+
+    def _stop(signum, _frame):
+        print(f"signal {signum}: saving data before stopping")
+        try:
+            save(STATE, bot.state)
+            if not args.no_git:
+                commit_data(f"data {datetime.now(config.TZ):%d/%m %H:%M} (stop)")
+        except Exception:
+            traceback.print_exc()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
     end = time.time() + args.minutes * 60
     last_site = last_data = 0
     while True:

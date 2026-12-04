@@ -369,6 +369,18 @@ def radars_html(r, rb_state):
            f'פרקי 10 דקות עם גשם בתחנות עד עכשיו: {r["wet"]}.</p>']
     if rb_state.get("error"):
         out.append(f'<p class="mute">⚠️ Rainbow: {e(rb_state["error"])}</p>')
+    last = rb_state.get("last")
+    if last:
+        from datetime import datetime as _d2
+        tl = _d2.fromtimestamp(last["t"], config.TZ)
+        def _v(sid):
+            v = (last["pts"].get(sid) or [None])[0]
+            return "אין" if v is None else ("יבש" if v < 0.1 else f"{v:.1f} מ\"מ/ש\'")
+        out.append(f'<p>בדיקות של Rainbow עד עכשיו: {r["n_rainbow"]}. האחרונה ב-{tl:%H:%M}: '
+                   f'תל אביב חוף {_v("178")}, גבעת רם {_v("22")}.</p>')
+    if not any(c["n"] for src in r["sources"].values() for c in src.values()):
+        out.append('<p class="mute">עוד אין ציונים: כל בדיקה נשפטת מול מד הגשם אחרי שהוא מדווח (באיחור של 10-40 דק\'), '
+                   'והציון נספר בעיקר כשיורד גשם באחת התחנות.</p>')
     names = {"rv": "RainViewer (היום)", "rb": "Rainbow.ai (ניסוי)"}
     rows = ['<tr><th></th><th>עכשיו</th><th>בעוד 30 דק\'</th><th>בעוד שעה</th></tr>']
     for src in ("rv", "rb"):
@@ -558,7 +570,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + (f'<p class="src-line">{e(sm["radar"])}</p>' if sm["radar"] else "")
              + (f'<p class="src-line">{e(sm["fc"])}</p>' if sm["fc"] else "")
              + pill + chart
-             + f'<div class="chips">{wear_chips(fc.get("wear") or {})}</div>'
+             + f'<div class="chips">{wear_chips(R.wear_for_day(fc.get("wear"), hours, now))}</div>'
              + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if ai_fresh and (fc.get("wear") or {}).get("tip") else "")
              + (f'<p class="sub">{e(lau)}</p>' if lau else "")
              + '</section>')

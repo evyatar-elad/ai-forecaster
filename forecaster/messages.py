@@ -150,7 +150,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     if no:
         out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
     if kind != "now":
-        items = R.wear_items(fc.get("wear") or {})
+        items = R.wear_items(R.wear_for_day(fc.get("wear"), hours, now))
         out.append(" · ".join(f"{i} {e(t)}" for i, t in items))
         if ai_fresh and (fc.get("wear") or {}).get("tip"):
             out.append(f"💡 {e(fc['wear']['tip'])}")

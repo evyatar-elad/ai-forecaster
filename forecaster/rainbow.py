@@ -74,4 +74,6 @@ def run(session, stations, state):
             continue
         pts[sid] = [_window(fc, now + a * 60, now + (a + 10) * 60) for a in (0, 30, 60)]
     state.update(ok=bool(pts), error="; ".join(errs) or None, calls=state.get("calls", 0) + len(STATIONS))
+    if pts:
+        state["last"] = {"t": now, "pts": pts}
     return {"t": now, "pts": pts} if pts else None

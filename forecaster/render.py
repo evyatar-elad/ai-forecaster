@@ -273,6 +273,26 @@ def rest_of_day(outlook, now, day=0):
     return out
 
 
+def wear_for_day(w, hours, now):
+    """shoes/umbrella cover the rest of the day: nobody knows when the person comes back,
+    so a dry break must not turn rain shoes into regular ones. Only upgrades.
+    hours: timeline rows (t, show, chance; radar rows have chance None = seen)."""
+    w = dict(w or {})
+    day = now.date() if now.hour < 17 else (now + timedelta(days=1)).date()
+    peak = 0
+    for h in hours or []:
+        t = h["t"]
+        if t.date() != day or not 7 <= t.hour <= 22 or h.get("show", "none") == "none":
+            continue
+        peak = max(peak, 100 if h.get("chance") is None else h["chance"])
+    if peak >= 50:
+        w["shoes"] = "rain"
+        w["umbrella"] = "yes"
+    elif peak >= 30 and w.get("umbrella", "no") == "no":
+        w["umbrella"] = "maybe"
+    return w
+
+
 def wear_items(w):
     items = [WEAR[x] for x in w.get("layers", []) if x in WEAR]
     if w.get("neck"):

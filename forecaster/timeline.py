@@ -315,6 +315,12 @@ def _when(t, now):
     return f"{day} ב-{t:%H:%M}"
 
 
+def _at(t, now):
+    """'ב-21:00' / 'בחצות' / 'מחר ב-03:00'"""
+    w = _when(t, now)
+    return "בחצות" if w == "חצות" else (f"ב-{w}" if w[0].isdigit() else w)
+
+
 def _from(t, now):
     """'מ-21:00' / 'מחצות' / 'מחר מ-03:00'"""
     w = _when(t, now)
@@ -384,7 +390,7 @@ def summary(hours, rad, now):
                     stop = f"ייפסק סביב {dry['t']:%H:%M}"
                 out["exp"] = int(dry["t"].timestamp())
             else:
-                stop = f"צפוי להיפסק בערך {'ב' if _when(dry['t'], now) == 'חצות' else 'ב-'}{_when(dry['t'], now)}"
+                stop = f"צפוי להיפסק בערך {_at(dry['t'], now)}"
             nxt = next((h for h in hours if h["t"] > dry["t"] and h["show"] != "none"), None)
             tail = (f", ואז בלי גשם עד {'~' if nxt['src'] != 'radar' else ''}{_when(nxt['t'], now)}" if nxt
                     else ", ואז בלי גשם ב-36 השעות הקרובות")
@@ -419,7 +425,7 @@ def summary(hours, rad, now):
                              f"{chance_text(ch)}{seen}")
                 break
             if wet_end and h["show"] == "none":
-                out["fc"] = f"🤖 תחזית: הגשם צפוי להיגמר בערך {'ב' if _when(h['t'], now) == 'חצות' else 'ב-'}{_when(h['t'], now)}"
+                out["fc"] = f"🤖 תחזית: הגשם צפוי להיגמר בערך {_at(h['t'], now)}"
                 break
         else:
             out["fc"] = "🤖 תחזית: בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
