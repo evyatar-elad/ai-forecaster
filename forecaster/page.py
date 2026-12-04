@@ -392,6 +392,11 @@ def scores_html(v, region="dan"):
             '<p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p>')
 
 
+EARLY_JS = ("function fcMe(){try{var ok=localStorage.getItem('fc_token');for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token$/.test(localStorage.key(i)))ok=1;return ok?JSON.parse(localStorage.getItem('fc_me')||'null'):null}catch(e){return null}}"
+            "var m0=fcMe();if(m0&&m0.status=='ok'){document.getElementById('hello').textContent='שלום '+(m0.name||'');"
+            "if(m0.owner||m0.page){document.getElementById('notMine').hidden=true;document.getElementById('vMine').hidden=false}}")
+
+
 def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims=None, bot_user=None, verify_data=None,
           key="home", places=None):
     """places: [(key, label)] for the "whose page" switch (saved in the browser)."""
@@ -452,6 +457,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     P.append(f'<div id="notMine" class="card"{"" if public else " hidden"}>📍 תחזית כללית ל{"מרכז תל אביב" if key == "home" else "ירושלים (קטמון הישנה)"}. '
              '<span id="notMineWhy">לתחזית מדויקת לבית שלך, התראות בטלגרם ושאלות חופשיות - '
              '<a href="#" id="joinA">להרשמה</a>.</span></div>')
+    P.append("<script>" + EARLY_JS + "</script>")
     P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     P.append('<p class="tagline">סורק את המכ"ם בזמן אמת, מצליב 7 מודלים עולמיים ומשתפר באמצעות השוואת תוצאות האמת</p>')
@@ -684,17 +690,19 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
      $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }}
    if(ME && ME.owner) {{ $('adm').hidden=false; $('homeSec').hidden=true; }} }}
+ function fcMe(){{try{{var ok=localStorage.getItem('fc_token');for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token$/.test(localStorage.key(i)))ok=1;return ok?JSON.parse(localStorage.getItem('fc_me')||'null'):null}}catch(e){{return null}}}}
  function loadMe(){{ if(!TOKEN && !JWT) return;
-   api('me').then(function(me){{ if(me && !me.error){{ ME=me; showMe();
+   api('me').then(function(me){{ if(me && !me.error){{ ME=me; try{{localStorage.setItem('fc_me', JSON.stringify(me))}}catch(err){{}} showMe();
      var asked=false; try{{asked=sessionStorage.getItem('fc_asked')}}catch(err){{}}
      if(me.status=='ok' && !me.has_home && !asked){{ try{{sessionStorage.setItem('fc_asked','1')}}catch(err){{}} msg('כתבו את הכתובת ולחצו "למצוא במפה"'); $('setDlg').showModal(); }}
      var t=want(); if(KEY=='home' && t && t!=KEY && !/me=1/.test(location.search)) fetch(url(t),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(t)); }}); }}
-   else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} }} }}).catch(function(){{}}); }}
+   else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_me')}}catch(err){{}} }} }}).catch(function(){{}}); }}
+ ME=fcMe();
  if(SB) SB.auth.getSession().then(function(r){{ var se=r.data && r.data.session; if(se) JWT=se.access_token; loadMe(); }}); else loadMe();
  showMe();
  $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
  $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
- $('joinA').onclick=function(ev){{ ev.preventDefault(); $('setDlg').showModal(); }};
+ if($('joinA')) $('joinA').onclick=function(ev){{ ev.preventDefault(); $('setDlg').showModal(); }};
  $('setBtn').onclick=function(){{ $('setDlg').showModal(); if(ME && ME.owner) loadAdm();
    if(ME && ME.lat!=null && !pin) setTimeout(function(){{ setPin(ME.lat,ME.lon,15); msg(''); }},50); }};
  $('chatBtn').onclick=function(){{ $('chatDlg').showModal(); if(ME) $('q').focus(); }};
@@ -721,7 +729,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      if(r.ok){{ if(pin){{ ME.has_home=true; ME.lat=pin[0]; ME.lon=pin[1]; ME.addr=body.addr; }} showMe();
        msg('✅ נשמר.'+(pin && !(ME && ME.owner)?' הדף של הבית שלך ייבנה תוך כ-10 דקות, והאתר יעבור אליו לבד.':'')); }}
      else msg(r.error=='out_of_area'?'❌ המקום מחוץ לגוש דן ולירושלים.':'שגיאה: '+(r.error||''),true); }}); }};
- $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage')}}catch(err){{}} if(SB) SB.auth.signOut();
+ $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
  function loadAdm(){{ api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
