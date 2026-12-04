@@ -42,8 +42,10 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
-          jq -n --arg v "$ANTHROPIC_API_KEY" '[{name:"ANTHROPIC_API_KEY", value:$v}]' > /tmp/s.json
+          jq -n --arg v "$ANTHROPIC_API_KEY" --arg t "$TELEGRAM_BOT_TOKEN" \
+            '[{name:"ANTHROPIC_API_KEY", value:$v}, {name:"TELEGRAM_BOT_TOKEN", value:$t}]' > /tmp/s.json
           code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST \
                  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
                  --data @/tmp/s.json https://api.supabase.com/v1/projects/$PROJECT_REF/secrets)

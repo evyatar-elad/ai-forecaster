@@ -6,19 +6,59 @@
 // Secrets: ANTHROPIC_API_KEY (+ SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY provided by Supabase).
 import Anthropic from "npm:@anthropic-ai/sdk@1.6.0";
 
-const ORIGIN = "https://evyatar-elad.github.io";
+const ORIGINS = ["https://evyatar-elad.github.io", "https://weather.evyatar-elad.com"];
 const MODEL = "claude-opus-5-5";
 const FRIEND_PER_DAY = 3;
 const OWNER_PER_DAY = 40;
 const FRIEND_MONTH_USD = 15;
 
-const cors = {
-  "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Headers": "content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+let cors: Record<string, string> = {};
+function setCors(req: Request) {
+  const o = req.headers.get("origin") || "";
+  cors = {
+    "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0],
+    "Access-Control-Allow-Headers": "content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+// the two areas the forecaster covers (km from the centre)
+const AREAS = [
+  { key: "dan", name: "גוש דן", lat: 32.07, lon: 34.80, km: 12 },
+  { key: "jlm", name: "ירושלים", lat: 31.78, lon: 35.20, km: 9 },
+];
+function km(a: number, b: number, c: number, d: number) {
+  const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r;
+  return 6371 * Math.sqrt(x * x + y * y);
+}
+const areaOf = (lat: number, lon: number) => AREAS.find((A) => km(lat, lon, A.lat, A.lon) <= A.km) || null;
+
+// Telegram (the bot's token, server secret): tell the owner about a sign-up right away
+async function tg(chat: number | string | null, text: string, markup?: unknown) {
+  const tok = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (!tok || !chat) return false;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text, parse_mode: "HTML", ...(markup ? { reply_markup: markup } : {}) }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+const esc = (s: string) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+async function ownerChat() {
+  const rows = await rest(`profiles?rec->>owner=eq.true&select=chat`);
+  return rows?.find((r: any) => r.chat)?.chat || null;
+}
+async function askOwner(p: any) {
+  const name = p.rec?.name || "";
+  const ok = await tg(await ownerChat(), `👋 ${esc(name)} · ${esc(p.email || "")} מבקש/ת להצטרף לחזאי. לאשר?`,
+    { inline_keyboard: [[{ text: "✅ לאשר", callback_data: `ok:${p.id}` }, { text: "❌ לא", callback_data: `no:${p.id}` }]] });
+  if (ok) await merge(p.id, { notified: true });
+}
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -59,6 +99,7 @@ async function who(body: any): Promise<{ p?: any; status?: number; error?: strin
         method: "POST", headers: { Prefer: "return=representation" },
         body: JSON.stringify({ email, rec: { status: "pending", name, via: "google", t: Math.floor(Date.now() / 1000) } }),
       });
+      if (rows?.[0]) await askOwner(rows[0]);
     }
     return { p: rows[0] };
   }
@@ -70,6 +111,7 @@ async function who(body: any): Promise<{ p?: any; status?: number; error?: strin
 }
 
 Deno.serve(async (req) => {
+  setCors(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
@@ -88,7 +130,7 @@ Deno.serve(async (req) => {
     const used = await rest(`qa_usage?pid=eq.${p.id}&t=gte.${dayStart()}&select=id`);
     return json({
       status: rec.status, name: rec.name, label: rec.label, page, owner,
-      has_home: owner || rec.lat != null, telegram: !!p.chat, alert_mode: rec.alert_mode || "smart",
+      has_home: owner || rec.lat != null, addr: rec.addr || "", lat: rec.lat ?? null, lon: rec.lon ?? null, telegram: !!p.chat, alert_mode: rec.alert_mode || "smart",
       qa_left: Math.max(0, (owner ? OWNER_PER_DAY : FRIEND_PER_DAY) - (used?.length || 0)),
     });
   }
@@ -96,16 +138,54 @@ Deno.serve(async (req) => {
 
   if (body.action === "save") {
     const patch: Record<string, unknown> = {};
-    if (typeof body.lat === "number" && typeof body.lon === "number"
-        && body.lat > 29 && body.lat < 34 && body.lon > 34 && body.lon < 36) {
-      patch.lat = Math.round(body.lat * 100) / 100;
+    if (typeof body.lat === "number" && typeof body.lon === "number") {
+      const A = areaOf(body.lat, body.lon);
+      if (!A) return json({ error: "out_of_area" }, 400);
+      patch.lat = Math.round(body.lat * 100) / 100;     // ~1 km: enough for the radar, not an address
       patch.lon = Math.round(body.lon * 100) / 100;
+      patch.region = A.key;
     }
-    if (typeof body.label === "string" && body.label.trim()) patch.label = body.label.trim().slice(0, 40);
+    if (typeof body.addr === "string" && body.addr.trim()) patch.addr = body.addr.trim().slice(0, 80);
     if (body.alert_mode === "smart" || body.alert_mode === "off") patch.alert_mode = body.alert_mode;
     if (!Object.keys(patch).length) return json({ error: "nothing to save" }, 400);
     await merge(p.id, patch);
     return json({ ok: true });
+  }
+
+  if (body.action?.startsWith("admin")) {
+    if (!owner) return json({ error: "not_owner" }, 403);
+    if (body.action === "admin_list") {
+      const rows = await rest("profiles?select=id,chat,email,rec,page&order=updated_at.desc");
+      const used = await rest(`qa_usage?t=gte.${monthStart()}&select=pid,usd,t`);
+      const ds = dayStart();
+      return json({ users: (rows || []).filter((r: any) => !r.rec?.owner).map((r: any) => ({
+        id: r.id, name: r.rec?.name || "", email: r.email || "", status: r.rec?.status || "",
+        addr: r.rec?.addr || r.rec?.label || "", home: r.rec?.lat != null, region: r.rec?.region || "",
+        telegram: !!r.chat, page: r.page ? `u${r.page}` : null,
+        qa_today: (used || []).filter((u: any) => u.pid === r.id && u.t >= ds).length,
+        usd_month: Math.round((used || []).filter((u: any) => u.pid === r.id).reduce((a: number, u: any) => a + Number(u.usd || 0), 0) * 100) / 100,
+      })) });
+    }
+    const id = String(body.id || "");
+    if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "bad id" }, 400);
+    const rows = await rest(`profiles?id=eq.${id}&select=id,chat,rec,page`);
+    const u = rows?.[0];
+    if (!u || u.rec?.owner) return json({ error: "not found" }, 404);
+    if (body.action === "admin_set" && (body.status === "ok" || body.status === "no")) {
+      await merge(id, { status: body.status, notified: true });
+      if (body.status === "ok" && !u.page) {
+        const pg = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        await rest(`profiles?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ page: pg }) });
+      }
+      if (body.status === "ok") await tg(u.chat, `🎉 ${esc(u.rec?.name || "")}, אביתר אישר! ברוכ/ה הבא/ה לחזאי.`);
+      return json({ ok: true });
+    }
+    if (body.action === "admin_del") {
+      await rest(`qa_usage?pid=eq.${id}`, { method: "DELETE" });
+      await rest(`profiles?id=eq.${id}`, { method: "DELETE" });
+      return json({ ok: true });
+    }
+    return json({ error: "unknown action" }, 400);
   }
 
   if (body.action === "tglink") {           // one-time code: t.me/<bot>?start=link_<code>

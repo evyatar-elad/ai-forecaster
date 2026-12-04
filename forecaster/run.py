@@ -277,6 +277,8 @@ class Bot:
     def owner_event(self, ev, now):
         if ev.get("data"):                       # approve / reject a friend
             act, _, cid = ev["data"].partition(":")
+            if act in ("ok", "no") and cid not in self.users:
+                self.sync_users()                # signed up on the site a moment ago
             if act in ("ok", "no") and cid in self.users:
                 self.decide_friend(cid, act == "ok", now)
             return
@@ -463,7 +465,7 @@ class Bot:
         lines = ["<b>החברים בבוט</b>"]
         for cid, u in self.users.items():
             st = {"ok": "✅", "pending": "⏳", "no": "❌"}.get(u.get("status"), "?")
-            where = u.get("label") if u.get("lat") is not None else "בלי בית עדיין"
+            where = (u.get("addr") or u.get("label")) if u.get("lat") is not None else "בלי בית עדיין"
             qa = u.get("qa_count", 0) if u.get("qa_day") == today else 0
             lines.append(f"{st} {html.escape(u.get('name', ''))} - {html.escape(where or '')} · שאלות היום: {qa}")
         lines.append(f"\nהוצאה על שאלות של חברים החודש: ${self.friend_spend():.2f} מתוך ${FRIEND_QA_MONTH_USD:.0f}")
@@ -816,8 +818,12 @@ def main():
         if args.once or time.time() + args.interval * 60 > end:
             break
         # wait for the next tick, answering Telegram messages right away (long polling)
+        last_sync = time.time()
         while time.time() - t0 < args.interval * 60:
             try:
+                if time.time() - last_sync > 60:          # site sign-ups / new homes within a minute
+                    bot._safe("users", bot.sync_users)
+                    last_sync = time.time()
                 bot.handle_commands(datetime.now(config.TZ), wait=25)
                 if bot.state.get("force_ai"):
                     break

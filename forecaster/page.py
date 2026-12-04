@@ -151,6 +151,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .hrow .n{display:block;font-size:.8rem;color:var(--mute)}
 .hrow .c{font-weight:700;color:var(--acc);white-space:nowrap}
 .hrow .tp{text-align:left;font-variant-numeric:tabular-nums;color:var(--mute)}
+.sh{font-size:1rem;margin:14px 0 6px}#sMap{height:220px;border-radius:12px;margin:6px 0}
+.smsg{font-weight:600}.res button{display:block;width:100%;text-align:start;margin:3px 0}
+.au{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;font-size:.88rem}.au button{margin:4px 4px 0 0}
 .src{font-size:.7rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-inline-start:4px}
 .expired{opacity:.55}
 """
@@ -400,15 +403,21 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  <p><button type="button" id="gIn" class="pri">כניסה עם Google</button></p>
  <p class="mute">אפשר גם דרך הבוט בטלגרם: לשלוח לו <b>/site</b> ולפתוח את הקישור שהוא שולח.</p></div>
  <div id="setWait" hidden><p>⏳ הבקשה שלך נשלחה לאביתר. אחרי שיאשר, הבית שלך יופיע כאן.</p></div>
- <div id="setYes" hidden>
-  <label>שם הבית<br><input id="sLabel" maxlength="40"></label>
-  <p><button type="button" id="sGeo">📍 להשתמש במיקום הנוכחי (כשאני בבית)</button></p>
-  <label>או לבחור אזור<br><select id="sPreset"><option value="">-</option>{presets}</select></label>
-  <p><label><input type="checkbox" id="sAlerts"> התראות גשם בטלגרם</label></p>
+ <div id="setYes" hidden><div id="homeSec">
+  <h3 class="sh">🏠 הבית שלך</h3>
+  <p class="mute" style="margin:0 0 6px">החזאי עובד רק בגוש דן ובירושלים.</p>
+  <label>כתובת: רחוב, מספר ועיר<br><input id="sAddr" maxlength="80" placeholder="למשל: הרצל 10, תל אביב"></label>
+  <p><button type="button" id="sFind">🔎 למצוא במפה</button> <button type="button" id="sGeo">📍 המיקום שלי עכשיו</button></p>
+  <div id="sRes"></div>
+  <div id="sMap" hidden></div>
+  <p id="sPin" class="mute" hidden>בדקו שהסיכה על הבית. אם לא - גררו אותה למקום הנכון. נשמר בדיוק של כקילומטר (מספיק למכ"ם, וגם לא חושף כתובת).</p></div>
+  <h3 class="sh">🔔 התראות</h3>
+  <p><label><input type="checkbox" id="sAlerts"> התראות גשם לבית בטלגרם</label></p>
   <p id="tgRow"><button type="button" id="sTg" class="tb">📲 לחבר את הטלגרם (תחזית בוקר והתראות)</button></p>
-  <p id="sMsg" class="mute"></p>
+  <p id="sMsg" class="smsg"></p>
   <button type="button" id="sSave" class="pri">לשמור</button>
   <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
+  <div id="adm" hidden><h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>
 <dialog id="chatDlg"><form method="dialog" class="dlg">
@@ -420,7 +429,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
   <div id="ans" class="ans"></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>""")
-    P.append('<header><h1>🌦 חזאי AI של אביתר</h1>'
+    P.append('<div id="notMine" class="card" hidden>👋 זה הדף של אביתר (מרכז ת"א). <span id="notMineWhy"></span></div><header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
     if status:
         P.append(f'<div class="card" style="background:var(--warn)">{e(status)}</div>')
@@ -530,11 +539,12 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
                  '💬 <b>יש שאלה?</b> לשאול את החזאי בטלגרם ←</a>')
 
     # ---- expanders ----
+    own = key == "home"         # Jerusalem / Givatayim / Or Yehuda: only on the owner's page
     jl = fc.get("jlm") or {}
     jh = T.build(an, fc, now, loc="givat_shaul", region="jlm", n=24)
     jp = [f'<div class="place2"><b>{e(an["locations"][k]["name"])}</b><br>{e(T.now_sentence(an["locations"][k]["radar"], now))}</div>'
           for k in ("givat_shaul", "katamon")]
-    D.append('<details class="card"><summary>⛰ ירושלים</summary>' + "".join(jp)
+    if own: D.append('<details class="card owneronly" hidden><summary>⛰ ירושלים</summary>' + "".join(jp)
              + (f'<p class="lead" style="margin-top:10px">{e(jl["today"])}</p>' if jl.get("today") else "")
              + seg_rows(T.segments(jh[:16]), now)
              + (f'<p class="lead" style="margin-top:10px"><b>מחר:</b> {e(jl["tomorrow"])}</p>' if jl.get("tomorrow") else "")
@@ -542,7 +552,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + (f'<p class="sub">💡 {e(jl["wear_tip"])}</p>' if jl.get("wear_tip") else "") + "</details>")
     op = [f'<div class="place2"><b>{e(an["locations"][k]["name"])}</b><br>{e(T.now_sentence(an["locations"][k]["radar"], now))}</div>'
           for k in ("givatayim", "or_yehuda")]
-    D.append(f'<details class="card"><summary>📍 גבעתיים ואור יהודה</summary>{"".join(op)}</details>')
+    if own: D.append(f'<details class="card owneronly" hidden><summary>📍 גבעתיים ואור יהודה</summary>{"".join(op)}</details>')
 
     D.append("""<details class="card" id="radar"><summary>🛰 מפת גשם: שעתיים אחורה, שעתיים קדימה</summary>
 <div class="mapbar"><button id="prev" type="button" aria-label="אחורה">◀</button>
@@ -604,32 +614,81 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    body:JSON.stringify(Object.assign({{token:TOKEN, jwt:JWT, action:action}}, extra||{{}}))}}).then(function(r){{return r.json()}}); }}
  function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
  var $=function(i){{return document.getElementById(i)}};
+ var AREAS=[{{n:'גוש דן',lat:32.07,lon:34.80,km:12}},{{n:'ירושלים',lat:31.78,lon:35.20,km:9}}];
+ function kmTo(a,b,c,d){{ var r=Math.PI/180, x=(d-b)*r*Math.cos((a+c)/2*r), y=(c-a)*r; return 6371*Math.sqrt(x*x+y*y); }}
+ function areaOf(lat,lon){{ for(var i=0;i<AREAS.length;i++) if(kmTo(lat,lon,AREAS[i].lat,AREAS[i].lon)<=AREAS[i].km) return AREAS[i]; return null; }}
+ var pin=null, smap=null, marker=null;
+ function msg(t,bad){{ $('sMsg').textContent=t; $('sMsg').style.color=bad?'#c0392b':''; }}
+ function setPin(lat,lon,zoom){{ $('sMap').hidden=false; $('sPin').hidden=false;
+   if(!smap){{ smap=L.map('sMap'); L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',{{maxZoom:19,attribution:'© OpenStreetMap'}}).addTo(smap);
+     marker=L.marker([lat,lon],{{draggable:true}}).addTo(smap);
+     marker.on('dragend',function(){{ var p=marker.getLatLng(); pinAt(p.lat,p.lng); }}); }}
+   marker.setLatLng([lat,lon]); smap.setView([lat,lon],zoom||17); setTimeout(function(){{smap.invalidateSize()}},50); pinAt(lat,lon); }}
+ function pinAt(lat,lon){{ var A=areaOf(lat,lon); pin=A?[lat,lon]:null;
+   if(A) msg('✅ בתוך '+A.n+'. אם הסיכה במקום - לשמור.'); else msg('❌ המקום מחוץ לגוש דן ולירושלים. החזאי לא עובד שם.',true); }}
  function showMe(){{ var ok=ME && ME.status=='ok';
    $('setNo').hidden=!!ME; $('setWait').hidden=!(ME && !ok); $('setYes').hidden=!ok; $('chatNo').hidden=ok; $('chatYes').hidden=!ok;
    if(ok) $('tgRow').hidden=!!ME.telegram;
-   if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sLabel').value=ME.label||''; $('sAlerts').checked=ME.alert_mode!='off';
-     $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }} }}
+   document.querySelectorAll('.owneronly').forEach(function(el){{ el.hidden=!(ME && ME.owner); }});
+   $('notMine').hidden=!(ME && !ME.owner && KEY=='home');
+   if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, יופיע כאן הדף שלכם.'
+       : (ME.has_home ? 'הדף של הבית שלכם נבנה עכשיו ויופיע תוך כ-10 דקות.' : 'כדי לקבל דף לבית שלכם: ⚙️ הגדרות.');
+   if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
+     $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }}
+   if(ME && ME.owner) {{ $('adm').hidden=false; $('homeSec').hidden=true; }} }}
  function loadMe(){{ if(!TOKEN && !JWT) return;
    api('me').then(function(me){{ if(me && !me.error){{ ME=me; showMe();
-     if(me.status=='ok' && !me.has_home){{ $('sMsg').textContent='בחר/י את הבית שלך ולחצ/י לשמור'; $('setDlg').showModal(); }}
+     var asked=false; try{{asked=sessionStorage.getItem('fc_asked')}}catch(err){{}}
+     if(me.status=='ok' && !me.has_home && !asked){{ try{{sessionStorage.setItem('fc_asked','1')}}catch(err){{}} msg('כתבו את הכתובת ולחצו "למצוא במפה"'); $('setDlg').showModal(); }}
      if(me.status=='ok' && me.page && me.page!=KEY) fetch(url(me.page),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(me.page)); }}); }}
    else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} }} }}).catch(function(){{}}); }}
  if(SB) SB.auth.getSession().then(function(r){{ var se=r.data && r.data.session; if(se) JWT=se.access_token; loadMe(); }}); else loadMe();
  showMe();
  $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
  $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
- $('setBtn').onclick=function(){{ $('setDlg').showModal(); }};
+ $('setBtn').onclick=function(){{ $('setDlg').showModal(); if(ME && ME.owner) loadAdm();
+   if(ME && ME.lat!=null && !pin) setTimeout(function(){{ setPin(ME.lat,ME.lon,15); msg(''); }},50); }};
  $('chatBtn').onclick=function(){{ $('chatDlg').showModal(); if(ME) $('q').focus(); }};
- var geo=null;
- $('sGeo').onclick=function(){{ $('sMsg').textContent='מאתר מיקום...';
-   navigator.geolocation.getCurrentPosition(function(p){{ geo=[p.coords.latitude,p.coords.longitude]; $('sMsg').textContent='📍 המיקום נקלט. לשמור?'; }},
-     function(){{ $('sMsg').textContent='לא הצלחתי לקבל מיקום. אפשר לבחור אזור.'; }}); }};
- $('sSave').onclick=function(){{ var body={{label:$('sLabel').value, alert_mode:$('sAlerts').checked?'smart':'off'}};
-   var pr=$('sPreset').value; if(geo){{body.lat=geo[0];body.lon=geo[1];}} else if(pr){{var a=pr.split(',');body.lat=+a[0];body.lon=+a[1];}}
-   $('sMsg').textContent='שומר...';
-   api('save',body).then(function(r){{ $('sMsg').textContent = r.ok ? '✅ נשמר. הדף שלך יתעדכן תוך כמה דקות.' : 'שגיאה: '+(r.error||''); }}); }};
+ $('sFind').onclick=function(){{ var a=$('sAddr').value.trim(); if(a.length<4){{ msg('כתבו רחוב, מספר ועיר',true); return; }}
+   msg('מחפש...'); $('sRes').innerHTML='';
+   fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=il&accept-language=he&q='+encodeURIComponent(a))
+   .then(function(r){{return r.json()}}).then(function(rs){{
+     if(!rs.length){{ msg('לא מצאתי את הכתובת. נסו לכתוב אחרת (רחוב, מספר, עיר), או לחצו "המיקום שלי עכשיו" כשאתם בבית.',true); return; }}
+     if(rs.length==1){{ setPin(+rs[0].lat,+rs[0].lon); return; }}
+     msg('נמצאו כמה מקומות - לבחור את הנכון:');
+     var box=document.createElement('div'); box.className='res';
+     rs.forEach(function(x){{ var b=document.createElement('button'); b.type='button'; b.className='tb'; b.textContent=x.display_name;
+       b.onclick=function(){{ $('sRes').innerHTML=''; setPin(+x.lat,+x.lon); }}; box.appendChild(b); }});
+     $('sRes').appendChild(box); }}).catch(function(){{ msg('החיפוש נכשל, נסו שוב.',true); }}); }};
+ $('sGeo').onclick=function(){{ msg('מאתר מיקום...');
+   navigator.geolocation.getCurrentPosition(function(p){{ setPin(p.coords.latitude,p.coords.longitude); }},
+     function(){{ msg('לא הצלחתי לקבל מיקום. אפשר לכתוב כתובת.',true); }},{{enableHighAccuracy:true}}); }};
+ $('sSave').onclick=function(){{ var body={{alert_mode:$('sAlerts').checked?'smart':'off'}};
+   if(!(ME && ME.owner)){{
+     if(pin){{ body.lat=pin[0]; body.lon=pin[1]; body.addr=$('sAddr').value; }}
+     else if(!(ME && ME.has_home)){{ msg('קודם למצוא את הבית במפה (כתובת ו"למצוא במפה").',true); return; }} }}
+   msg('שומר...');
+   api('save',body).then(function(r){{
+     if(r.ok){{ if(pin){{ ME.has_home=true; ME.lat=pin[0]; ME.lon=pin[1]; ME.addr=body.addr; }} showMe();
+       msg('✅ נשמר.'+(pin && !(ME && ME.owner)?' הדף של הבית שלך ייבנה תוך כ-10 דקות, והאתר יעבור אליו לבד.':'')); }}
+     else msg(r.error=='out_of_area'?'❌ המקום מחוץ לגוש דן ולירושלים.':'שגיאה: '+(r.error||''),true); }}); }};
  $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
+ var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
+ function loadAdm(){{ api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
+   if(!r.users||!r.users.length){{ L_.textContent='אין עדיין משתמשים.'; return; }}
+   r.users.forEach(function(u){{ var d=document.createElement('div'); d.className='au';
+     var t=document.createElement('div'); t.innerHTML='<b></b> · <span></span><br><span class="mute"></span>';
+     t.children[0].textContent=u.name; t.children[1].textContent=ST[u.status]||u.status;
+     t.children[3].textContent=u.email+' · '+(u.home?('🏠 '+(u.addr||'יש בית')+(u.region?' ('+(u.region=='jlm'?'ירושלים':'גוש דן')+')':'')):'בלי בית עדיין')
+       +' · '+(u.telegram?'📲 טלגרם':'בלי טלגרם')+' · שאלות היום '+u.qa_today+' · החודש $'+u.usd_month;
+     d.appendChild(t);
+     function btn(txt,f){{ var b=document.createElement('button'); b.type='button'; b.className='tb'; b.textContent=txt; b.onclick=f; d.appendChild(b); }}
+     if(u.status!='ok') btn('✅ לאשר',function(){{ api('admin_set',{{id:u.id,status:'ok'}}).then(loadAdm); }});
+     if(u.status!='no') btn('🚫 לחסום',function(){{ api('admin_set',{{id:u.id,status:'no'}}).then(loadAdm); }});
+     if(u.page) btn('📄 הדף',function(){{ window.open(url(u.page),'_blank'); }});
+     btn('🗑 למחוק',function(){{ if(confirm('למחוק את '+u.name+'? (אפשר להירשם מחדש)')) api('admin_del',{{id:u.id}}).then(loadAdm); }});
+     L_.appendChild(d); }}); }}).catch(function(){{ $('admList').textContent='שגיאה בטעינה'; }}); }}
  $('ask').onclick=function(){{ var q=$('q').value.trim(); if(!q) return; $('ans').textContent='חושב...';
    api('ask',{{q:q}}).then(function(r){{ $('ans').textContent=r.answer||r.error||''; if(ME && ME.qa_left>0){{ME.qa_left--; showMe();}} }})
    .catch(function(){{ $('ans').textContent='שגיאה בחיבור. נסה/י שוב.'; }}); }};
