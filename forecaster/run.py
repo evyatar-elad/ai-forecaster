@@ -20,7 +20,7 @@ from datetime import datetime
 
 import requests
 
-from . import ai, analysis, config, db, ims, maps, messages, models, page, radar, render, telegram, verify
+from . import ai, analysis, config, db, ims, maps, messages, models, page, radar, render, telegram, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -671,7 +671,8 @@ class Bot:
                           usage_path=os.path.join(DATA, "ai_usage.json"), history=hist,
                           timeline_text=messages.timeline_text(self.an, self.fc, now, key=key),
                           kind="qa" if cid is None else "qa_friend",
-                          asker=None if cid is None else st.get("name"))
+                          asker=None if cid is None else st.get("name"),
+                          radar_until=timeline.radar_until(self.an["locations"][key].get("radar"), now))
         st["qa_count"] += 1
         hist.append({"t": int(time.time()), "q": text[:500], "a": reply[:800]})
         st["qa_hist"] = hist[-4:]

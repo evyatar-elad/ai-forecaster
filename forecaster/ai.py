@@ -208,6 +208,9 @@ QA = ANALYST + """
 אם אביתר כותב שיורד אצלו גשם (או שיבש) - זו האמת, גם אם המכ"ם או התחזית אמרו אחרת. אל תתווכח ואל
 תתנצל באריכות: אמור בקצרה שהמכ"ם פספס (הוא רואה ברזולוציה של כקילומטר, באיחור של 5-20 דקות,
 ולפעמים ממעיט בעוצמה), ותן את ההמשך לפי מה שידוע.
+טווח המכ"ם (📡 בציר הזמן, בערך שעתיים קדימה): רק המכ"ם קובע. אל תשתמש שם בתחזית המודלים,
+ואל תגיד הפסקה, התחזקות או התחלה שהמכ"ם לא מראה. הגבלה אחת: מכ"ם לא רואה גשם שעוד לא נוצר
+(ענן שמתפתח במקום), אז בלי גשם במכ"ם אפשר לכתוב "המכ\"ם לא רואה גשם עד X".
 הפסקות בגשם: אל תבטיח הפסקה אלא אם ציר הזמן מראה במכ"ם (📡) לפחות 30 דקות "יבש".
 הפסקה שמופיעה רק בתחזית (🤖, הערה או סיכוי בינוני) היא ניחוש: כתוב "אולי תהיה הפסקה קצרה
 בסביבות X, לא בטוח", לעולם לא "כמעט בלי גשם" ולא שעות מדויקות. בגשם קל ורציף על אזור גדול,
@@ -231,12 +234,17 @@ QA = ANALYST + """
 
 
 def answer(question, digest_text, fc, now_str, usage_path=None, history=None, timeline_text="",
-           kind="qa", asker=None):
+           kind="qa", asker=None, radar_until=None):
     client = _client()
     if not client:
         return "אין לי כרגע חיבור ל-AI, אז אני לא יכול לענות על שאלות חופשיות. נסה /now."
     import anthropic
     fc_clean = {k: v for k, v in (fc or {}).items() if k not in ("tech", "_model", "days")}
+    if radar_until:     # inside the radar range the radar is the only truth: drop forecast hours
+        cut = radar_until.strftime("%Y-%m-%d %H:%M")
+        fc_clean["hours"] = [h for h in fc_clean.get("hours") or [] if h["t"] >= cut]
+        if isinstance(fc_clean.get("jlm"), dict) and fc_clean["jlm"].get("hours"):
+            fc_clean["jlm"] = dict(fc_clean["jlm"], hours=[h for h in fc_clean["jlm"]["hours"] if h["t"] >= cut])
     params = dict(
         model=config.AI_MODEL, max_tokens=4000, system=QA,
         output_config={"effort": "low"},
