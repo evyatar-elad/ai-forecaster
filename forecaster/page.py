@@ -482,7 +482,6 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    <button type="button" id="cSave" class="tb">לשמור תקרה</button> <span id="cMsg" class="mute"></span></p>
   <p class="mute" id="cSpent"></p>
   <p class="mute">את מספר השאלות ביום קובעים לכל משתמש בנפרד, ליד השם שלו (ברירת מחדל 3).</p>
-  <p><a href="#radars" id="toRadars">🧪 השוואת המכ"מים (RainViewer מול Rainbow)</a></p>
   <h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>
@@ -645,7 +644,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + (f'<h2 style="margin-top:14px">ההסבר המקצועי של החזאי</h2><p>{e(fc["tech"])}</p>' if fc.get("tech") else "")
              + "</details>")
     D.append(f'<details class="card"><summary>📊 כמה צדקנו</summary>{scores_html(verify_data, region)}</details>')
-    if own:
+    if True:            # on every page; the browser shows it only when the owner is signed in
         D.append('<details id="radars" class="card owneronly" hidden><summary>🧪 השוואת מכ"מים (רק אצלך)</summary>'
                  f'{radars_html((verify_data or {}).get("radars"), rb_state)}</details>')
     model_name = (fc_meta or {}).get("model") or config.AI_MODEL
@@ -794,7 +793,6 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
- $('toRadars').onclick=function(ev){{ ev.preventDefault(); $('setDlg').close(); var d=$('radars'); if(d){{ d.open=true; d.scrollIntoView({{behavior:'smooth'}}); }} }};
  $('cSave').onclick=function(){{ $('cMsg').textContent='שומר...';
    api('admin_cfg',{{qa_per_day:3, month_usd:+$('cUsd').value}}).then(function(r){{ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; }})
    .catch(function(){{ $('cMsg').textContent='שגיאה'; }}); }};
