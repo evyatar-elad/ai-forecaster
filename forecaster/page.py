@@ -411,11 +411,12 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     A, B, D = [], [], []      # first row: now | today's hours ; D = expanders
     presets = "".join(f'<option value="{config.PRESETS[k][1]},{config.PRESETS[k][2]}">'
                       f'{e(config.PRESETS[k][0].replace("בית - ", ""))}</option>' for k in config.BASE_KEYS)
-    sw = "".join(f'<button type="button" data-v="{v}"{" class=on" if v == view else ""}{" hidden id=vMine" if v == "mine" else ""}>{l}</button>'
+    sw = "".join(f'<button type="button" data-v="{v}"{" class=on" if v == view else ""}{(" id=vMine" + ("" if key.startswith("u") else " hidden")) if v == "mine" else ""}>{l}</button>'
                  for v, l in (("tlv", "תל אביב"), ("jlm", "ירושלים"), ("mine", "🏠 הבית שלי")))
     P.append(f"""<div class="topbar"><span class="vsw">{sw}</span><span id="hello" class="mute"></span>
 <button type="button" class="tb" id="chatBtn">💬 לשאול את החזאי</button>
 <button type="button" class="tb" id="setBtn">⚙️ הגדרות</button></div>
+<script>try{{if(localStorage.getItem('fc_mypage'))document.getElementById('vMine').hidden=false}}catch(e){{}}</script>
 <dialog id="setDlg"><form method="dialog" class="dlg">
  <h2>⚙️ הגדרות</h2>
  <div id="setNo"><p>כדי שהאתר יכיר אותך ויפתח על הבית שלך:</p>
@@ -640,13 +641,20 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  function url(k){{ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }}
  function view(){{ try{{ return localStorage.getItem('fc_view')||''; }}catch(err){{ return ''; }} }}
  // which page to open on the main address: the saved choice, else the person's home
- function want(){{ var v=view(); if(v=='tlv') return 'home'; if(v=='jlm') return 'katamon';
-   if(ME && ME.status=='ok' && ME.page && !ME.owner) return ME.page; return null; }}
- if(KEY=='home' && view()=='jlm' && !/me=1/.test(location.search)) location.replace(url('katamon'));
+ // the person's own page, remembered in the browser so "my home" shows at once (owner: index)
+ function myPage(){{ if(ME) return ME.status=='ok' ? (ME.owner ? 'home' : (ME.page||'')) : '';
+   try{{ return localStorage.getItem('fc_mypage')||''; }}catch(err){{ return ''; }} }}
+ function want(){{ var v=view(); if(v=='tlv') return 'home'; if(v=='jlm') return 'katamon'; return myPage()||null; }}
+ function marks(){{ var mp=myPage(), v=view(), cur = KEY=='katamon' ? 'jlm' : KEY.charAt(0)=='u' ? 'mine'
+     : (mp=='home' && v!='tlv') ? 'mine' : 'tlv';
+   document.getElementById('vMine').hidden=!mp;
+   document.querySelectorAll('.vsw button').forEach(function(b){{ b.className = b.getAttribute('data-v')==cur ? 'on' : ''; }}); }}
+ marks();
+ if(KEY=='home' && !/me=1/.test(location.search)){{ var w0=want(); if(w0 && w0!='home') location.replace(url(w0)); }}
  document.querySelectorAll('.vsw button').forEach(function(b){{ b.onclick=function(){{ var v=b.getAttribute('data-v');
    try{{ localStorage.setItem('fc_view', v); }}catch(err){{}}
-   var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : (ME && ME.page) || 'home';
-   if(t!=KEY) location.href=url(t); }}; }});
+   var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : myPage() || 'home';
+   if(t!=KEY) location.href=url(t); else marks(); }}; }});
  var $=function(i){{return document.getElementById(i)}};
  var MAP=null, dotsDone=false;
  function addDots(){{ if(!MAP || dotsDone || !(KEY.charAt(0)=='u' || (KEY=='home' && ME && ME.owner))) return; dotsDone=true;
@@ -671,7 +679,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    $('notMine').hidden=!pub || !!(ME && (ME.owner || (ME.status=='ok' && ME.page)));
    if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, תקבלו תחזית מדויקת לבית שלכם.'
        : (ME.has_home ? 'הדף של הבית שלכם נבנה עכשיו ויופיע תוך כ-10 דקות.' : 'לתחזית מדויקת לבית שלכם: ⚙️ הגדרות.');
-   $('vMine').hidden=!(ME && ME.status=='ok' && ME.page && !ME.owner);
+   try{{ if(ME) localStorage.setItem('fc_mypage', myPage()); }}catch(err){{}}
+   marks();
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
      $('qLeft').textContent='נשארו היום '+ME.qa_left+' שאלות'; }}
    if(ME && ME.owner) {{ $('adm').hidden=false; $('homeSec').hidden=true; }} }}
@@ -712,7 +721,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      if(r.ok){{ if(pin){{ ME.has_home=true; ME.lat=pin[0]; ME.lon=pin[1]; ME.addr=body.addr; }} showMe();
        msg('✅ נשמר.'+(pin && !(ME && ME.owner)?' הדף של הבית שלך ייבנה תוך כ-10 דקות, והאתר יעבור אליו לבד.':'')); }}
      else msg(r.error=='out_of_area'?'❌ המקום מחוץ לגוש דן ולירושלים.':'שגיאה: '+(r.error||''),true); }}); }};
- $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token')}}catch(err){{}} if(SB) SB.auth.signOut();
+ $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
  function loadAdm(){{ api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
