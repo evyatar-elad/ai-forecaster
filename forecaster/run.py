@@ -665,7 +665,7 @@ class Bot:
         if st.get("qa_day") != today:
             st["qa_day"], st["qa_count"] = today, 0
         cfg = db.get_cfg()
-        cap = 40 if cid is None else int(cfg["qa_per_day"])
+        cap = 40 if cid is None else int(st.get("qa_per_day", cfg["qa_per_day"]))
         if cid is not None and db.enabled():          # questions from the site count too
             try:
                 st["qa_count"] = db.count_today(cid)

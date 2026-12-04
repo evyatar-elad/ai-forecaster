@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
     return json({ all_used,
       status: rec.status, name: rec.name, label: rec.label, page, owner,
       has_home: owner || rec.lat != null, addr: rec.addr || "", lat: rec.lat ?? null, lon: rec.lon ?? null, telegram: !!p.chat, alert_mode: rec.alert_mode || "smart",
-      qa_left: all_used ? 0 : Math.max(0, (owner ? OWNER_PER_DAY : cfg.qa_per_day) - (used?.length || 0)),
+      qa_left: all_used ? 0 : Math.max(0, (owner ? OWNER_PER_DAY : (rec.qa_per_day ?? cfg.qa_per_day)) - (used?.length || 0)),
     });
   }
   if (rec.status !== "ok") return json({ error: "not_approved" }, 403);
@@ -183,7 +183,7 @@ Deno.serve(async (req) => {
       return json({ cfg, spent, users: (rows || []).filter((r: any) => !r.rec?.owner).map((r: any) => ({
         id: r.id, name: r.rec?.name || "", email: r.email || "", status: r.rec?.status || "",
         addr: r.rec?.addr || r.rec?.label || "", home: r.rec?.lat != null, region: r.rec?.region || "",
-        telegram: !!r.chat, page: r.page ? `u${r.page}` : null,
+        telegram: !!r.chat, page: r.page ? `u${r.page}` : null, qa_per_day: r.rec?.qa_per_day ?? cfg.qa_per_day,
         qa_today: (used || []).filter((u: any) => u.pid === r.id && u.t >= ds).length,
         usd_month: Math.round((used || []).filter((u: any) => u.pid === r.id).reduce((a: number, u: any) => a + Number(u.usd || 0), 0) * 100) / 100,
       })) });
@@ -200,6 +200,20 @@ Deno.serve(async (req) => {
         await rest(`profiles?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ page: pg }) });
       }
       if (body.status === "ok") await tg(u.chat, `🎉 ${esc(u.rec?.name || "")}, אביתר אישר! ברוכ/ה הבא/ה לחזאי.`);
+      return json({ ok: true });
+    }
+    if (body.action === "admin_quota") {         // this person's questions per day
+      const n = Math.round(Number(body.qa_per_day));
+      if (!(n >= 0 && n <= 500)) return json({ error: "bad value" }, 400);
+      await merge(id, { qa_per_day: n });
+      return json({ ok: true });
+    }
+    if (body.action === "admin_home") {          // the owner sets someone's home by hand
+      const lat = Number(body.lat), lon = Number(body.lon);
+      const a = areaOf(lat, lon);
+      if (!a) return json({ error: "out_of_area" }, 400);
+      await merge(id, { lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100,
+                        region: a.key, addr: String(body.addr || "").slice(0, 80) });
       return json({ ok: true });
     }
     if (body.action === "admin_del") {
@@ -221,7 +235,7 @@ Deno.serve(async (req) => {
     if (!q) return json({ error: "empty" }, 400);
     const used = await rest(`qa_usage?pid=eq.${p.id}&t=gte.${dayStart()}&select=id`);
     const cfg = await getCfg();
-    const cap = owner ? OWNER_PER_DAY : cfg.qa_per_day;
+    const cap = owner ? OWNER_PER_DAY : (rec.qa_per_day ?? cfg.qa_per_day);
     if (!owner && (await monthSpent()) >= cfg.month_usd) return json({ answer: ALL_USED });
     if ((used?.length || 0) >= cap) return json({ answer: `הגעת למכסת השאלות להיום (${cap}). מחר אפשר לשאול שוב.` });
     if (!page) return json({ answer: "קודם צריך להגדיר בית (⚙️ הגדרות)." });

@@ -478,10 +478,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
   <button type="button" id="sSave" class="pri">לשמור</button>
   <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
   <div id="adm" hidden><h3 class="sh">💬 מכסת שאלות חופשיות (רק אצלך)</h3>
-  <p><label>שאלות ביום לכל משתמש <input id="cQ" type="number" min="0" max="50" style="width:4em"></label></p>
-  <p><label>תקרה חודשית לכל המשתמשים יחד ($) <input id="cUsd" type="number" min="0" max="500" step="1" style="width:5em"></label></p>
+  <p><label>תקרה חודשית לכל המשתמשים יחד ($) <input id="cUsd" type="number" min="0" max="500" step="1" style="width:5em"></label>
+   <button type="button" id="cSave" class="tb">לשמור תקרה</button> <span id="cMsg" class="mute"></span></p>
   <p class="mute" id="cSpent"></p>
-  <p><button type="button" id="cSave" class="tb">לשמור מכסות</button> <span id="cMsg" class="mute"></span></p>
+  <p class="mute">את מספר השאלות ביום קובעים לכל משתמש בנפרד, ליד השם שלו (ברירת מחדל 3).</p>
   <h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>
@@ -794,10 +794,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
  $('cSave').onclick=function(){{ $('cMsg').textContent='שומר...';
-   api('admin_cfg',{{qa_per_day:+$('cQ').value, month_usd:+$('cUsd').value}}).then(function(r){{ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; }})
+   api('admin_cfg',{{qa_per_day:3, month_usd:+$('cUsd').value}}).then(function(r){{ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; }})
    .catch(function(){{ $('cMsg').textContent='שגיאה'; }}); }};
  function loadAdm(){{ api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
-   if(r.cfg){{ $('cQ').value=r.cfg.qa_per_day; $('cUsd').value=r.cfg.month_usd;
+   if(r.cfg){{ $('cUsd').value=r.cfg.month_usd;
      $('cSpent').textContent='הוצאה החודש על שאלות של משתמשים: $'+r.spent+' מתוך $'+r.cfg.month_usd+' (השאלות שלך לא נספרות).'; }}
    if(!r.users||!r.users.length){{ L_.textContent='אין עדיין משתמשים.'; return; }}
    r.users.forEach(function(u){{ var d=document.createElement('div'); d.className='au';
@@ -806,9 +806,20 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      t.children[3].textContent=u.email+' · '+(u.home?('🏠 '+(u.addr||'יש בית')+(u.region?' ('+(u.region=='jlm'?'ירושלים':'גוש דן')+')':'')):'בלי בית עדיין')
        +' · '+(u.telegram?'📲 טלגרם':'בלי טלגרם')+' · שאלות היום '+u.qa_today+' · החודש $'+u.usd_month;
      d.appendChild(t);
+     var q=document.createElement('label'); q.className='mute'; q.textContent='שאלות ביום: ';
+     var qi=document.createElement('input'); qi.type='number'; qi.min=0; qi.max=500; qi.value=u.qa_per_day; qi.style.width='4em';
+     qi.onchange=function(){{ api('admin_quota',{{id:u.id,qa_per_day:+qi.value}}).then(function(x){{ q.firstChild.textContent = x.ok ? 'שאלות ביום ✅ ' : 'שאלות ביום ❌ '; }}); }};
+     q.appendChild(qi); d.appendChild(q); d.appendChild(document.createElement('br'));
      function btn(txt,f){{ var b=document.createElement('button'); b.type='button'; b.className='tb'; b.textContent=txt; b.onclick=f; d.appendChild(b); }}
      if(u.status!='ok') btn('✅ לאשר',function(){{ api('admin_set',{{id:u.id,status:'ok'}}).then(loadAdm); }});
      if(u.status!='no') btn('🚫 לחסום',function(){{ api('admin_set',{{id:u.id,status:'no'}}).then(loadAdm); }});
+     btn('📍 כתובת',function(){{ var a=prompt('כתובת של '+u.name+' (רחוב, מספר ועיר):', u.addr||''); if(!a) return;
+       fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=il&limit=1&accept-language=he&q='+encodeURIComponent(a))
+       .then(function(r){{return r.json()}}).then(function(R){{ if(!R.length){{ alert('לא נמצאה כתובת כזו'); return; }}
+         var lat=+R[0].lat, lon=+R[0].lon; if(!areaOf(lat,lon)){{ alert('הכתובת מחוץ לגוש דן ולירושלים'); return; }}
+         if(!confirm('נמצא: '+R[0].display_name+' - לשמור?')) return;
+         api('admin_home',{{id:u.id,lat:lat,lon:lon,addr:a}}).then(function(x){{ if(x.ok) loadAdm(); else alert('שגיאה'); }}); }})
+       .catch(function(){{ alert('שגיאה בחיפוש הכתובת'); }}); }});
      if(u.page) btn('📄 הדף',function(){{ window.open(url(u.page),'_blank'); }});
      btn('🗑 למחוק',function(){{ if(confirm('למחוק את '+u.name+'? (אפשר להירשם מחדש)')) api('admin_del',{{id:u.id}}).then(loadAdm); }});
      L_.appendChild(d); }}); }}).catch(function(){{ $('admList').textContent='שגיאה בטעינה'; }}); }}
