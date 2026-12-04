@@ -150,9 +150,13 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     if no:
         out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
     if kind != "now":
-        items = R.wear_items(R.wear_for_day(fc.get("wear"), hours, now))
-        out.append(" · ".join(f"{i} {e(t)}" for i, t in items))
-        if ai_fresh and (fc.get("wear") or {}).get("tip"):
+        if kind == "evening":          # the evening message is about tomorrow: tomorrow's clothes
+            items = R.wear_items(R.wear_tomorrow(an, key, now))
+            out.append("<b>ללבוש מחר:</b> " + " · ".join(f"{i} {e(t)}" for i, t in items))
+        else:                          # the rest of today, until midnight
+            items = R.wear_items(R.wear_for_day(fc.get("wear"), hours, now))
+            out.append(" · ".join(f"{i} {e(t)}" for i, t in items))
+        if kind != "evening" and ai_fresh and (fc.get("wear") or {}).get("tip"):
             out.append(f"💡 {e(fc['wear']['tip'])}")
     tl = R.temps_line(R.rest_of_day(loc["outlook"], now, 1 if kind == "evening" else 0), hours=24)
     if tl:

@@ -238,7 +238,9 @@ def rule_forecast(an, now):
     """Fallback when the AI is unavailable: the timeline uses the models for
     every hour; only the clothing comes from simple rules."""
     def wear_at(key):
-        nxt = an["locations"][key]["outlook"][:14]
+        # the rest of today, until midnight
+        nxt = [h for h in an["locations"][key]["outlook"] if h["t"][:10] == now.strftime("%Y-%m-%d")] \
+            or an["locations"][key]["outlook"][:1]
         feels = [h["feels"] for h in nxt if h["feels"] is not None]
         pmax = max((h["p"] for h in nxt), default=0)
         gust = max((h["gust"] or 0 for h in nxt), default=0)
@@ -248,6 +250,17 @@ def rule_forecast(an, now):
             "reliability": None, "others": "",
             "jlm": {"today": "", "tomorrow": "", "hours": [], "wear": wear_at("katamon"), "reliability": None, "days": []},
             "days": [], "tech": "", "_rules": True}
+
+
+def wear_tomorrow(an, key, now):
+    """clothes for tomorrow (00:00-24:00), for the evening message about tomorrow."""
+    day = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+    hrs = [h for h in an["locations"][key]["outlook"] if h["t"][:10] == day]
+    if not hrs:
+        return {}
+    feels = [h["feels"] for h in hrs if h["feels"] is not None]
+    return wear_rules(min(feels) if feels else None, max(h["p"] for h in hrs),
+                      max((h["gust"] or 0) for h in hrs))
 
 
 def temps_line(outlook, hours=14):
@@ -274,15 +287,14 @@ def rest_of_day(outlook, now, day=0):
 
 
 def wear_for_day(w, hours, now):
-    """shoes/umbrella cover the rest of the day: nobody knows when the person comes back,
-    so a dry break must not turn rain shoes into regular ones. Only upgrades.
-    hours: timeline rows (t, show, chance; radar rows have chance None = seen)."""
+    """clothes are for the rest of today, until midnight (then the new day). Shoes and
+    umbrella cover all of it: nobody knows when the person comes back, so a dry break
+    must not turn rain shoes into regular ones. Only upgrades.
+    hours: timeline rows (t, end, show, chance; radar rows have chance None = seen)."""
     w = dict(w or {})
-    day = now.date() if now.hour < 17 else (now + timedelta(days=1)).date()
     peak = 0
     for h in hours or []:
-        t = h["t"]
-        if t.date() != day or not 7 <= t.hour <= 22 or h.get("show", "none") == "none":
+        if h["t"].date() != now.date() or h.get("show", "none") == "none":
             continue
         peak = max(peak, 100 if h.get("chance") is None else h["chance"])
     if peak >= 50:

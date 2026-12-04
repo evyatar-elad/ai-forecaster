@@ -570,6 +570,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + (f'<p class="src-line">{e(sm["radar"])}</p>' if sm["radar"] else "")
              + (f'<p class="src-line">{e(sm["fc"])}</p>' if sm["fc"] else "")
              + pill + chart
+             + '<p class="src-line">👕 מה ללבוש עד חצות</p>'
              + f'<div class="chips">{wear_chips(R.wear_for_day(fc.get("wear"), hours, now))}</div>'
              + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if ai_fresh and (fc.get("wear") or {}).get("tip") else "")
              + (f'<p class="sub">{e(lau)}</p>' if lau else "")

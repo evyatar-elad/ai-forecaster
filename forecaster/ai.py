@@ -80,7 +80,7 @@ SCHEMA = {
         "hours": {"type": "array", "items": HOUR,
                   "description": "central Tel Aviv, EVERY hour from the current hour for the next 36 hours, in order. "
                                  "For the first 2 hours follow the radar nowcast."},
-        "wear": {"type": "object", "description": "for going out during the coming daytime (today; if it is already after 17:00, tomorrow). "
+        "wear": {"type": "object", "description": "for the rest of TODAY, from now until midnight (after midnight: the new day). "
                                                   "His usual layers: t-shirt, sweatshirt, coat on top if needed. Thermal undershirt / "
                                                   "thermal leggings only for real cold or strong cold wind. Shoes and umbrella are for the WHOLE rest of the "
                                                   "day (we don't know when he comes back): if rain is likely at any time later that day, rain shoes and an "
