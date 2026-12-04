@@ -100,6 +100,7 @@ def timeline_text(an, fc, now, key="home"):
     import re
     fc = fc or R.rule_forecast(an, now)
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
+    fc = R.region_fc(fc, region)
     hours = T.build(an, fc, now, loc=key, region=region)
     sm = T.summary(hours, an["locations"][key].get("radar"), now)
     lines = [f"עכשיו ({now:%H:%M}): {sm['head']}", sm["radar"], sm["fc"]]
@@ -116,6 +117,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     """kind: morning | evening | now. Everything comes from timeline.build for place `key`."""
     fc = fc or R.rule_forecast(an, now)
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
+    fc = R.region_fc(fc, region)
     hours = T.build(an, fc, now, loc=key, region=region)
     loc = an["locations"][key]
     out = [f"<b>🌦 {e(title)} · {R.day_short(now)} {now:%H:%M}</b>"]

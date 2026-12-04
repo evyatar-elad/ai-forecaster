@@ -64,8 +64,18 @@ def radar_bias(data_dir, days=21, station="178"):
     return {"hours": len(hours), "ratio": round(g_sum / r_sum, 2), "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
 
 
+GAUGE_POINT = {"dan": "home", "jlm": "givat_shaul"}
+
+
 def run(data_dir, days=21):
-    obs = observed_hours(data_dir, days=days)
+    """Tel Aviv results at the top level (as before) + the same for Jerusalem under "jlm"."""
+    res = _run(data_dir, days, "dan")
+    res["jlm"] = _run(data_dir, days, "jlm")
+    return res
+
+
+def _run(data_dir, days, region):
+    obs = observed_hours(data_dir, loc=GAUGE_POINT[region], days=days)
     if not obs:
         return {"n_hours": 0}
     stats = defaultdict(lambda: {"hit": 0, "miss": 0, "false": 0, "ok": 0})
@@ -77,7 +87,7 @@ def run(data_dir, days=21):
             except ValueError:
                 continue
             made = datetime.fromtimestamp(rec["t"], config.TZ)
-            for row in rec.get("regions", {}).get("dan", []):
+            for row in rec.get("regions", {}).get(region, []):
                 stamp, p, _mm, models = row
                 hour = datetime.strptime(f"{made.year}-{stamp}", "%Y-%m-%dT%H").replace(tzinfo=config.TZ)
                 lead = (hour - made).total_seconds() / 3600
@@ -104,7 +114,8 @@ def run(data_dir, days=21):
             except ValueError:
                 continue
             made = datetime.fromtimestamp(rec["t"], config.TZ)
-            for h in (rec.get("fc") or {}).get("hours", []):
+            fc_ = rec.get("fc") or {}
+            for h in (fc_.get("hours", []) if region == "dan" else (fc_.get("jlm") or {}).get("hours", [])):
                 try:
                     hour = datetime.strptime(h["t"][:13], "%Y-%m-%d %H").replace(tzinfo=config.TZ)
                 except (KeyError, ValueError):
@@ -135,14 +146,18 @@ def run(data_dir, days=21):
         wet = x["hit"] + x["miss"]
         return round(x["hit"] / wet, 2) if wet else None
     res["ai_week"] = {"this": score(week["this"]), "prev": score(week["prev"])}
-    res["radar"] = radar_bias(data_dir, days)
+    if region == "dan":
+        res["radar"] = radar_bias(data_dir, days)
     return res
 
 
-def digest_lines(v):
-    if not v or v.get("wet_hours", 0) < 5:
+def digest_lines(v, place="Tel Aviv"):
+    if not v:
         return []
-    lines = [f"\n## Track record at Tel Aviv (IMS gauge, last {v['days']} days, forecasts 3-24h ahead, "
+    jl = digest_lines(v.get("jlm"), "Jerusalem") if place == "Tel Aviv" else []
+    if v.get("wet_hours", 0) < 5:
+        return jl
+    lines = [f"\n## Track record at {place} (IMS gauge, last {v['days']} days, forecasts 3-24h ahead, "
              f"{v['n_hours']} hours checked, {v['wet_hours']} wet)",
              "model | caught (share of real rain hours forecast wet) | false alarm (share of wet forecasts that stayed dry)"]
     for m, s in sorted(v["models"].items()):
@@ -151,4 +166,4 @@ def digest_lines(v):
     if rb.get("ratio"):
         lines.append(f"Radar vs gauge at Tel Aviv coast: the gauge measured {rb['ratio']}x what the radar showed "
                      f"({rb['hours']} wet hours). Read radar intensities with this in mind.")
-    return lines
+    return lines + jl

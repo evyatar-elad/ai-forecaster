@@ -161,6 +161,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .sh{font-size:1rem;margin:14px 0 6px}#sMap{height:220px;border-radius:12px;margin:6px 0}
 .smsg{font-weight:600}.res button{display:block;width:100%;text-align:start;margin:3px 0}
 .au{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;font-size:.88rem}.au button{margin:4px 4px 0 0}
+.tagline{margin:-4px 2px 10px}.tl1{margin:0 0 6px;font-size:.95rem}
+.tl2{display:flex;flex-wrap:wrap;gap:6px}.tl2 span{font-size:.8rem;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
 .src{font-size:.7rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-inline-start:4px}
 .expired{opacity:.55}
 """
@@ -347,11 +349,14 @@ def wear_chips(w):
 
 
 # ---------- page ----------
-def scores_html(v):
-    """forecast vs the IMS rain gauge (Tel Aviv coast), 3-24 hours ahead."""
+def scores_html(v, region="dan"):
+    """forecast vs the IMS rain gauge (Tel Aviv coast / Jerusalem), 3-24 hours ahead."""
+    gname = "בתל אביב חוף" if region == "dan" else "בירושלים"
+    if region == "jlm":
+        v = (v or {}).get("jlm")
     if not v or v.get("wet_hours", 0) < 5:
         n = (v or {}).get("wet_hours", 0)
-        return ('<p>כל שעה נבדקת מול מד הגשם של השירות המטאורולוגי בתל אביב חוף: האם ירד גשם, '
+        return (f'<p>כל שעה נבדקת מול מד הגשם של השירות המטאורולוגי {gname}: האם ירד גשם, '
                 'והאם התחזית (3-24 שעות מראש) אמרה שיירד.</p>'
                 f'<p class="mute">עוד אין מספיק שעות גשם להשוואה ({n} עד עכשיו, צריך לפחות 5). זה יתמלא בימים הגשומים הבאים.</p>')
     rows = []
@@ -378,7 +383,7 @@ def scores_html(v):
                      f'עד עכשיו {rb["hours"]} שעות גשם (צריך 5).</p>')
     return (radar_txt + '<p class="mute">למה "שווא" גבוה? מד גשם אחד בודק נקודה אחת. כשיש גשם לסירוגין באזור, '
             'תוכנות החיזוי "מורחות" אותו על כל העיר, ולכן הן צודקות שיורד גשם בסביבה אבל לא תמיד בדיוק על התחנה.</p>'
-            + f'<p>מול מד הגשם בתל אביב חוף, {v["days"]} הימים האחרונים: {v["n_hours"]} שעות נבדקו, '
+            + f'<p>מול מד הגשם {gname}, {v["days"]} הימים האחרונים: {v["n_hours"]} שעות נבדקו, '
             f'ב-{v["wet_hours"]} מהן ירד גשם. "תפס" = כמה משעות הגשם נחזו מראש. "שווא" = כמה מהתחזיות לגשם לא התממשו.</p>'
             f'{trend}<div class="mtable">{"".join(rows)}</div>'
             '<p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p>')
@@ -391,9 +396,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     loc = an["locations"][key]
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
     title = "מרכז ת\"א" if key == "home" else config.LOCATIONS[key][0]
-    # Jerusalem homes: the forecaster's Jerusalem texts (its hourly part is 24 h)
-    txt = fc if region == "dan" else {**fc, "today": (fc.get("jlm") or {}).get("today", ""),
-                                      "tomorrow": (fc.get("jlm") or {}).get("tomorrow", "")}
+    # Jerusalem homes: the forecaster's Jerusalem texts, hours, clothes, reliability and days
+    fc = R.region_fc(fc, region)
+    txt = fc
     rad = loc.get("radar")
     hours = T.build(an, fc, now, loc=key, region=region)
     gauge = T.gauge_text(loc.get("obs"), ((ims or {}).get("map") or {}).get("home"))   # shown in "how it works"
@@ -438,6 +443,11 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  <p><button class="tb">סגירה</button></p></form></dialog>""")
     P.append('<div id="notMine" class="card" hidden>👋 זה הדף של אביתר (מרכז ת"א). <span id="notMineWhy"></span></div><header><h1>🌦 חזאי AI של אביתר</h1>'
              f'<span class="mute" id="age" data-gen="{int(now.timestamp())}">עודכן {now:%H:%M}</span></header>')
+    P.append('<div class="tagline"><p class="tl1">חזאי אישי עם בינה מלאכותית, שקורא את הנתונים הגולמיים בעצמו - '
+             'ולא מעתיק תחזית מאף אתר.</p><div class="tl2">'
+             '<span>📡 מכ"ם כל 5 דקות</span><span>🗺 מפות מזג אוויר</span>'
+             '<span>🧮 7 תוכנות חיזוי ומאות הרצות</span><span>🎯 בודק את עצמו מול מדי גשם ומשתפר</span>'
+             '</div></div>')
     if status:
         P.append(f'<div class="card" style="background:var(--warn)">{e(status)}</div>')
 
@@ -501,7 +511,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     # today's remaining hours (at least the next 8), split over two columns on desktop
     end_today = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     until = max(end_today, now + timedelta(hours=8))
-    rel_t = R.rel_for(fc, "today") if region == "dan" else None
+    rel_t = R.rel_for(fc, "today")
     relh = ""
     if rel_t:
         dots, word = R.REL[rel_t["level"]]
@@ -525,7 +535,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
         gg = [h["gust"] for h in rows_t if h.get("gust") is not None]
         tline = (f"🌡 {min(tt2):.0f}-{max(tt2):.0f}°" + (f" · 💨 {R.wind_word(max(gg))}" if gg and max(gg) >= 20 else "")) if tt2 else ""
         win_t = T.ride_windows(hours, 1, now)
-        rel_m = R.rel_for(fc, "tomorrow") if region == "dan" else None
+        rel_m = R.rel_for(fc, "tomorrow")
         relm = ""
         if rel_m:
             dots, word = R.REL[rel_m["level"]]
@@ -538,7 +548,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
                  + (f'<div class="dayh">🚲 מתי לרכוב מחר</div>{ride_bar(win_t)}' if win_t else "")
                  + relm + '</section>')
     od = outlook_days.get(region) if isinstance(outlook_days, dict) else (outlook_days if region == "dan" else None)
-    dh = days_html(od, fc.get("days") if region == "dan" else (fc.get("jlm") or {}).get("days"), now, loc["outlook"])
+    dh = days_html(od, fc.get("days"), now, loc["outlook"])
     if dh:
         E.append(f'<section class="card o6 ahead-days"><h2>📅 הימים הבאים</h2>{dh}'
                  '<p class="mute" style="margin:6px 0 0">💧 = הסיכוי ליום גשום. ~ = יום רחוק, התחזית עוד עשויה להשתנות.</p></section>')
@@ -557,7 +567,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + seg_rows(T.segments(jh[:16]), now)
              + (f'<p class="lead" style="margin-top:10px"><b>מחר:</b> {e(jl["tomorrow"])}</p>' if jl.get("tomorrow") else "")
              + f'<p class="sub">{e(R.temps_line(an["regions"]["jlm"]["outlook"]))}</p>'
-             + (f'<p class="sub">💡 {e(jl["wear_tip"])}</p>' if jl.get("wear_tip") else "") + "</details>")
+             + (f'<p class="sub">💡 {e((jl.get("wear") or {}).get("tip") or jl.get("wear_tip") or "")}</p>'
+                if (jl.get("wear") or {}).get("tip") or jl.get("wear_tip") else "") + "</details>")
     op = [f'<div class="place2"><b>{e(an["locations"][k]["name"])}</b><br>{e(T.now_sentence(an["locations"][k]["radar"], now))}</div>'
           for k in ("givatayim", "or_yehuda")]
     if own: D.append(f'<details class="card owneronly" hidden><summary>📍 גבעתיים ואור יהודה</summary>{"".join(op)}</details>')
@@ -579,7 +590,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              'החזאי משתמש בה כדי להבין מה מביא את הגשם.</p>'
              + (f'<h2 style="margin-top:14px">ההסבר המקצועי של החזאי</h2><p>{e(fc["tech"])}</p>' if fc.get("tech") else "")
              + "</details>")
-    D.append(f'<details class="card"><summary>📊 כמה צדקנו</summary>{scores_html(verify_data)}</details>')
+    D.append(f'<details class="card"><summary>📊 כמה צדקנו</summary>{scores_html(verify_data, region)}</details>')
     model_name = (fc_meta or {}).get("model") or config.AI_MODEL
     when = f"{_local(fc_meta['t']):%H:%M}" if fc_meta else "-"
     st_names = ", ".join(sorted({v["name"] for v in ((ims or {}).get("map") or {}).values()}))

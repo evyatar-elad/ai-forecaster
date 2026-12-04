@@ -24,6 +24,10 @@ diagnose the situation, judge which models are plausible for this pattern (globa
 smear coastal winter showers: under cold air aloft over a warm sea expect on-and-off rain even
 when model amounts are small; frontal bands have more reliable timing), trust the radar
 nowcast for the next 2 hours, and be honest about uncertainty.
+Friends and family also use this forecast, at homes in Gush Dan (use the Tel Aviv fields) and in
+Jerusalem (use the "jlm" fields). Jerusalem is ~800 m high: colder (often 4-8 degrees), windier,
+sometimes fog or hail, and its rain timing differs - forecast it from the Jerusalem rows of every
+table, never copy Tel Aviv. Both get the same care: hours, clothes, reliability and 10 days.
 """
 
 STYLE = """כתיבה (חשוב מאוד):
@@ -102,16 +106,23 @@ SCHEMA = {
         "jlm": {"type": "object", "properties": {
             "today": {"type": "string", "description": "max 14 words"},
             "tomorrow": {"type": "string", "description": "max 14 words"},
-            "hours": {"type": "array", "items": HOUR, "description": "Jerusalem, every hour for the next 24 hours"},
-            "wear_tip": {"type": "string", "description": "max 10 words, Jerusalem is colder"},
+            "hours": {"type": "array", "items": HOUR, "description": "Jerusalem (Givat Shaul, ~800 m), EVERY hour from the current hour for the next 36 hours"},
+            "wear": None,           # filled below: same as Tel Aviv, for Jerusalem's own (colder, windier) weather
+            "reliability": None,
             "days": _days("Jerusalem"),
-        }, "required": ["today", "tomorrow", "hours", "wear_tip", "days"], "additionalProperties": False},
+        }, "required": ["today", "tomorrow", "hours", "wear", "reliability", "days"], "additionalProperties": False},
         "days": _days("Tel Aviv"),
         "tech": {"type": "string", "description": "for the curious only, may use professional terms: the situation and which models you trusted and why, 3-5 sentences"},
     },
     "required": ["today", "tomorrow", "hours", "wear", "reliability", "jlm", "days", "tech"],
     "additionalProperties": False,
 }
+import copy as _copy
+_J = SCHEMA["properties"]["jlm"]["properties"]
+_J["wear"] = {**_copy.deepcopy(SCHEMA["properties"]["wear"]),
+              "description": "Jerusalem: what to wear there (colder and windier than Tel Aviv), same rules"}
+_J["reliability"] = {**_copy.deepcopy(SCHEMA["properties"]["reliability"]),
+                     "description": "Jerusalem: how sure the forecast is, today and tomorrow"}
 
 
 def _img(path):
@@ -220,7 +231,7 @@ def answer(question, digest_text, fc, now_str, usage_path=None, history=None, ti
     if not client:
         return "אין לי כרגע חיבור ל-AI, אז אני לא יכול לענות על שאלות חופשיות. נסה /now."
     import anthropic
-    fc_clean = {k: v for k, v in (fc or {}).items() if k not in ("tech", "_model", "days", "jlm")}
+    fc_clean = {k: v for k, v in (fc or {}).items() if k not in ("tech", "_model", "days")}
     params = dict(
         model=config.AI_MODEL, max_tokens=4000, system=QA,
         output_config={"effort": "low"},

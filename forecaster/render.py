@@ -51,6 +51,18 @@ def chance_word(p):
     return "סיכוי קלוש"
 
 
+def region_fc(fc, region):
+    """the forecast as seen from a region: Jerusalem homes get the Jerusalem texts, hours,
+    clothes, reliability and days (the Tel Aviv ones stay under the usual keys for Tel Aviv)."""
+    if region == "dan" or not fc:
+        return fc
+    j = fc.get("jlm") or {}
+    out = {**fc, "today": j.get("today", ""), "tomorrow": j.get("tomorrow", ""), "days": j.get("days") or []}
+    out["wear"] = j.get("wear") or {}
+    out["reliability"] = j.get("reliability")
+    return out
+
+
 def rel_for(fc, day):
     """reliability for 'today' / 'tomorrow' (old forecasts had one value for both)."""
     rel = (fc or {}).get("reliability")
@@ -225,15 +237,16 @@ def wear_rules(feels_min, rain_p, gust):
 def rule_forecast(an, now):
     """Fallback when the AI is unavailable: the timeline uses the models for
     every hour; only the clothing comes from simple rules."""
-    home = an["locations"]["home"]["outlook"]
-    nxt = home[:14]
-    feels = [h["feels"] for h in nxt if h["feels"] is not None]
-    pmax = max((h["p"] for h in nxt), default=0)
-    gust = max((h["gust"] or 0 for h in nxt), default=0)
+    def wear_at(key):
+        nxt = an["locations"][key]["outlook"][:14]
+        feels = [h["feels"] for h in nxt if h["feels"] is not None]
+        pmax = max((h["p"] for h in nxt), default=0)
+        gust = max((h["gust"] or 0 for h in nxt), default=0)
+        return wear_rules(min(feels) if feels else None, pmax, gust)
     return {"today": "", "tomorrow": "", "hours": [], "bike_tip": "",
-            "wear": wear_rules(min(feels) if feels else None, pmax, gust),
+            "wear": wear_at("home"),
             "reliability": None, "others": "",
-            "jlm": {"today": "", "tomorrow": "", "hours": [], "wear_tip": ""},
+            "jlm": {"today": "", "tomorrow": "", "hours": [], "wear": wear_at("givat_shaul"), "reliability": None, "days": []},
             "days": [], "tech": "", "_rules": True}
 
 

@@ -605,7 +605,9 @@ class Bot:
             return
         if time.time() - self.state.get("ctx_t", 0) < 4 * 60:
             return
-        fc_clean = {k: v for k, v in (self.fc or {}).items() if k not in ("tech", "_model", "days", "jlm")}
+        fc_clean = {k: v for k, v in (self.fc or {}).items() if k not in ("tech", "_model", "days")}
+        if isinstance(fc_clean.get("jlm"), dict):
+            fc_clean["jlm"] = {k: v for k, v in fc_clean["jlm"].items() if k != "days"}
         items = {"qa_system": ai.QA, "fc": json.dumps(fc_clean, ensure_ascii=False),
                  "digest": analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True,
                                               ims_data=self.ims, verify_data=self.verify),
