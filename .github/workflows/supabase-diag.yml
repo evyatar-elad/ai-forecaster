@@ -24,6 +24,6 @@ jobs:
           q() { jq -n --arg q "$1" '{query:$q}' > /tmp/q.json
                 curl -s -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
                   --data @/tmp/q.json https://api.supabase.com/v1/projects/$PROJECT_REF/database/query; echo; }
-          echo "== profiles"; q "select rec->>'status' st, rec->>'via' via, (chat is not null) tg, (email like 'diag-%') diag from profiles"
+          echo "== profiles"; q "select left(id::text,8) id, rec->>'status' st, rec->>'owner' own, rec->>'via' via, (chat is not null) tg, (email is not null) em, (page is not null) pg, (rec->>'lat' is not null) home, rec->>'notified' ntf, updated_at from profiles order by updated_at"
           q "delete from profiles where email = '$EM'" >/dev/null
           curl -s -X DELETE "$URL/auth/v1/admin/users/$uid" -H "apikey: $SR" -H "Authorization: Bearer $SR" -o /dev/null -w 'deleted temp user %{http_code}\n'
