@@ -415,7 +415,7 @@ def radars_html(r, rb_state):
         from datetime import datetime as _d3
         def _w(v):
             return "-" if v is None else ("יבש" if v < 0.1 else R.RAIN[R.rate_key(max(v, 0.2))][0])
-        REP = {"heavy": "⛈ כתבת: חזק", "light": "🌦 כתבת: קצת", "dry": "☀️ כתבת: יבש"}
+        REP = {"heavy": "⛈️ כתבת: חזק", "light": "🌦 כתבת: קצת", "dry": "☀️ כתבת: יבש"}
         hr = ['<tr><th>שעה</th><th>RainViewer</th><th>Rainbow עכשיו</th><th>Rainbow +30</th><th>אתה</th></tr>']
         for x in reversed(r["home"]):
             hr.append(f'<tr><td>{_d3.fromtimestamp(x["t"], config.TZ):%H:%M}</td><td>{_w(x["rv"])}</td>'

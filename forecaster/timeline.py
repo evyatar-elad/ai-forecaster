@@ -22,8 +22,10 @@ def _radar_segments(rad_steps, now, until):
     for i, (ts, r, nr) in enumerate(pts):
         nxt = pts[i + 1][0] if i + 1 < len(pts) else until.timestamp()
         # a break only when the 3 km around is dry too: in widespread light rain the
-        # extrapolated field dips under the threshold at the point and fakes a break
-        wet = r >= 0.2 or nr >= 0.5
+        # extrapolated field dips under the threshold at the point and fakes a break.
+        # But rain only around (not yet here) never STARTS a wet stretch: "it rains now"
+        # must mean at the point (the headline has "rain very close" for that case).
+        wet = r >= 0.2 or (nr >= 0.5 and bool(runs) and runs[-1]["wet"])
         if wet:
             r = max(r, 0.2)
         if runs and runs[-1]["wet"] == wet:

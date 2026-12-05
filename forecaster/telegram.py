@@ -82,7 +82,7 @@ def send_to(chat, text, silent=False, markup=None):
 
 
 REPORT_BUTTONS = {"inline_keyboard": [[
-    {"text": "⛈ יורד חזק אצלי", "callback_data": "rep:heavy"},
+    {"text": "⛈️ יורד חזק אצלי", "callback_data": "rep:heavy"},
     {"text": "🌦 יורד קצת", "callback_data": "rep:light"},
     {"text": "☀️ יבש אצלי", "callback_data": "rep:dry"}]]}
 
