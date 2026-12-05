@@ -110,7 +110,8 @@ def radar_png(path, radar):
 
 def _px_to_lonlat(x, y, z):
     import math
-    n = 256 * 2 ** z
+    from .radar import TILE
+    n = TILE * 2 ** z
     lon = x / n * 360 - 180
     lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
     return lon, lat
@@ -142,3 +143,35 @@ def nowcast_frames(radar_data, outdir):
     with open(os.path.join(outdir, "index.json"), "w") as f:
         json.dump(meta, f)
     return meta
+
+
+def home_radar_png(path, radar_data, lat, lon, km=30):
+    """For Telegram /makam: the radar around one home - now, +30 and +60 minutes -
+    in the live-map colours, with the coast and a marker on the home."""
+    from datetime import datetime as _dt
+    g = radar_data["_grid"]
+    r0, c0 = g.px(lat, lon)
+    half = int(km / g.km_per_px)
+    y0, y1 = max(0, int(r0) - half), min(g.h, int(r0) + half)
+    x0, x1 = max(0, int(c0) - half), min(g.w, int(c0) + half)
+    t0 = radar_data["time"]
+    panels = [(t0, radar_data["_rates"][-1]), (t0 + 1800, radar_data["_fc"][2]), (t0 + 3600, radar_data["_fc"][5])]
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.9), constrained_layout=True)
+    for i, (ax, (t, fld)) in enumerate(zip(axes[::-1], panels)):   # Hebrew reading order: now on the right
+        sub = fld[y0:y1, x0:x1]
+        rgba = np.zeros(sub.shape + (4,), dtype=float)
+        rgba[...] = (0.96, 0.97, 0.99, 1)
+        for thr, col in NOWCAST_COLORS:
+            rgba[sub >= thr] = [v / 255 for v in col]
+        ax.imshow(rgba, extent=(x0, x1, y1, y0), interpolation="nearest")
+        _coast(ax, color="#444", lw=0.9, transform=g.px)
+        ax.plot(c0, r0, marker="o", ms=11, mfc="none", mec="#e00000", mew=2.5)
+        ax.plot(c0, r0, marker="o", ms=3, color="#e00000")
+        ax.set_xlim(x0, x1); ax.set_ylim(y1, y0)
+        ax.set_xticks([]); ax.set_yticks([])
+        hm = _dt.fromtimestamp(t, config.TZ).strftime("%H:%M")
+        word = ["מכ\"ם עכשיו", "בעוד חצי שעה", "בעוד שעה"][i]
+        ax.set_title(f"{word}  {hm}", fontsize=12)    # this matplotlib lays out Hebrew right to left itself
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    return path

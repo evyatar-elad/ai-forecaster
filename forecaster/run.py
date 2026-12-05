@@ -27,6 +27,7 @@ DATA = os.path.join(ROOT, "data")
 SITE = os.path.join(ROOT, "site")          # built here, pushed to gh-pages
 STATE = os.path.join(DATA, "state.json")
 USERS = os.path.join(DATA, "users.json")
+MAKAM = ("/makam", "/macam", "/radar", "מכם", "מכ\"ם", "makam", "macam")
 FRIEND_QA_PER_DAY = 3
 FRIEND_QA_MONTH_USD = 15.0
 
@@ -177,6 +178,21 @@ class Bot:
                     rec[k] = [o.get("time"), o.get("rain10"), o.get("temp"), o.get("wind")]
             append_log("ims", rec, now)
 
+    def send_makam(self, chat, key):
+        """/makam: a radar picture around this home (now, +30, +60 min). Free: no AI."""
+        if not self.radar or "_grid" not in self.radar or key not in config.LOCATIONS:
+            msg = "אין כרגע תמונת מכ\"ם, נסה/י שוב בעוד כמה דקות."
+            telegram.send_to(chat, msg) if chat else telegram.send(self.state, msg)
+            return
+        _n, lat, lon, _r, _e = config.LOCATIONS[key]
+        path = os.path.join(tempfile.gettempdir(), f"makam-{key}.png")
+        maps.home_radar_png(path, self.radar, lat, lon)
+        age = int((time.time() - self.radar["time"]) / 60)
+        cap = (f"📡 המכ\"ם מעל הבית (העיגול האדום). מימין: התמונה האחרונה (לפני {age} דק'), "
+               "ואז התחזית שלנו לעוד חצי שעה ולעוד שעה.\n"
+               "תכלת = טפטוף · כחול = גשם קל-בינוני · צהוב-כתום = חזק · אדום = עז")
+        telegram.send_photo(self.state, path, cap, chat=chat)
+
     def step_rainbow(self, now):
         """owner-only trial: Rainbow.ai nowcast above the two verification gauges."""
         smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
@@ -282,7 +298,7 @@ class Bot:
             st["ai_error"] = f"{now:%d/%m %H:%M}: {meta}"
 
     def setup_telegram(self):
-        ver = 5
+        ver = 6
         if not self.state.get("tg_user"):
             me = telegram.call("getMe")
             if me:
@@ -330,6 +346,8 @@ class Bot:
             if c in ("/start", "/help", "עזרה"):
                 telegram.send(st, messages.HELP + "\n\n<b>התראות עכשיו:</b> "
                               + messages.MODE_HE[st.get("alert_mode", "smart")])
+            elif c in MAKAM:
+                self.send_makam(None, "home")
             elif c in ("/now", "עכשיו", "מה המצב"):
                 if not self.an:
                     telegram.send(st, "רגע, אוסף נתונים (מכ\"ם ומודלים)... נסה שוב בעוד 2-3 דקות.")
@@ -623,6 +641,8 @@ class Bot:
             telegram.send_to(self.chat_of(cid), f"📱 הקישור האישי שלך לאתר: {self.site_link(cid)}\n(פותחים פעם אחת, והאתר זוכר אותך)")
         elif c in ("/start", "/help", "עזרה"):
             telegram.send_to(self.chat_of(cid), messages.FRIEND_HELP)
+        elif c in MAKAM:
+            self.send_makam(self.chat_of(cid), key)
         elif c in ("/now", "עכשיו", "מה המצב"):
             if self.an and key in self.an["locations"]:
                 telegram.send_to(self.chat_of(cid), self.brief(now, "now", key=key))

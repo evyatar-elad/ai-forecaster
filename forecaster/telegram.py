@@ -101,8 +101,8 @@ def send(state, text, silent=False, buttons=False):
     return True
 
 
-def send_photo(state, path, caption=""):
-    chat = state.get("tg_chat")
+def send_photo(state, path, caption="", chat=None):
+    chat = chat or state.get("tg_chat")
     tok = _token()
     if not chat or not tok or not os.path.exists(path):
         return False
