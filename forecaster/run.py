@@ -48,6 +48,13 @@ def save(path, obj):
     os.replace(tmp, path)
 
 
+PRIVATE_STATE = ("qa_hist",)      # the repo is public: the owner's free-text questions stay in memory only
+
+
+def public_state(st):
+    return {k: v for k, v in st.items() if k not in PRIVATE_STATE}
+
+
 def append_log(name, rec, now):
     path = os.path.join(DATA, "log", f"{name}-{now:%Y-%m}.jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -316,7 +323,7 @@ class Bot:
             else:
                 self.friend_event(ev, now)
         if events:
-            save(STATE, self.state)
+            save(STATE, public_state(self.state))
 
     def owner_event(self, ev, now):
         if ev.get("data"):                       # approve / reject a friend
@@ -863,7 +870,7 @@ class Bot:
             self._safe("briefs", self.step_briefs, now)
             self._safe("page", self.build_page, now)
         self.state["last_tick"] = int(time.time())
-        save(STATE, self.state)
+        save(STATE, public_state(self.state))
 
 
 def main():
@@ -882,7 +889,7 @@ def main():
     def _stop(signum, _frame):
         print(f"signal {signum}: saving data before stopping")
         try:
-            save(STATE, bot.state)
+            save(STATE, public_state(bot.state))
             if not args.no_git:
                 commit_data(f"data {datetime.now(config.TZ):%d/%m %H:%M} (stop)")
         except Exception:

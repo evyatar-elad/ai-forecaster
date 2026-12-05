@@ -482,7 +482,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     fc = fc or R.rule_forecast(an, now)
     loc = an["locations"][key]
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
-    title = "מרכז ת\"א" if key == "home" else config.LOCATIONS[key][0]
+    # a home page is a public file: never a name or an address in it. The signed-in owner of
+    # the page sees "הבית של <name> (<address>)" filled in by the browser (showMe).
+    title = ("מרכז ת\"א" if key == "home" else "ירושלים - קטמון הישנה" if key == "katamon"
+             else "הבית שלי" if key.startswith("u") else config.LOCATIONS[key][0])
     view = "tlv" if key == "home" else "jlm" if key == "katamon" else "mine"
     public = key in ("home", "katamon")
     # Jerusalem homes: the forecaster's Jerusalem texts, hours, clothes, reliability and days
@@ -594,7 +597,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     if win_today:
         ride = (f'<div class="dayh">🚲 מתי לרכוב היום</div>{ride_bar(win_today, "עכשיו")}')
     lau = R.laundry(loc["outlook"], now)
-    A.append(f'<section class="card hero o1"><div class="place">📍 {e(title)} · {R.day_label(now, now)} · '
+    A.append(f'<section class="card hero o1"><div class="place">📍 <span id="placeName">{e(title)}</span> · {R.day_label(now, now)} · '
              f'<span id="clock">{now:%H:%M}</span></div>'
              f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'
              f'<span class="fl">{feels}<br>{e(temps)}{("<br>" + e(vs)) if vs else ""}</span></div>'
@@ -776,6 +779,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, תקבלו תחזית מדויקת לבית שלכם.'
        : (ME.has_home ? 'הדף של הבית שלכם נבנה עכשיו ויופיע תוך כ-10 דקות.' : 'לתחזית מדויקת לבית שלכם: ⚙️ הגדרות.');
    try{{ if(ME) localStorage.setItem('fc_mypage', myPage()); }}catch(err){{}}
+   if(ME && ME.page==KEY && KEY.charAt(0)=='u' && $('placeName')) $('placeName').textContent='הבית של '+(ME.name||'')+(ME.addr?' ('+ME.addr+')':'');
    marks();
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
      $('qLeft').textContent = ME.all_used ? 'השאלות של כל המשתמשים נגמרו לחודש הזה' : 'נשארו היום '+ME.qa_left+' שאלות'; }}
