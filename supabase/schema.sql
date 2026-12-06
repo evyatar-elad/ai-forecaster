@@ -40,4 +40,15 @@ grant select, insert, update, delete on profiles, qa_usage, contexts to service_
 grant usage, select on all sequences in schema public to service_role;
 grant execute on function merge_profile(uuid, jsonb) to service_role;
 
+-- one long-lived site login per device (after Google sign-in or a Telegram link). Google's own
+-- session got lost in the browser (page reloads during its token refresh, 6/12), so the site
+-- keeps this token instead: it stays valid until that device signs out.
+create table if not exists web_tokens (
+  hash text primary key,                   -- sha256 of the token kept in the browser
+  pid uuid not null references profiles(id) on delete cascade,
+  t timestamptz default now()
+);
+alter table web_tokens enable row level security;
+grant select, insert, update, delete on web_tokens to service_role;
+
 -- setup run 2026-12-03T23:15:09Z

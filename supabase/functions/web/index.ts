@@ -97,6 +97,15 @@ const monthStart = () => new Date(`${ilDate().slice(0, 7)}-01T00:00:00+02:00`).t
 
 async function who(body: any): Promise<{ p?: any; status?: number; error?: string }> {
   const sel = "select=id,chat,email,rec,page";
+  const token = String(body.token || "");
+  if (token.length >= 20) {                 // the device's own login first (stays until sign-out)
+    const h = await sha256(token);
+    const t = await rest(`web_tokens?hash=eq.${h}&select=pid`);
+    const rows = t?.length ? await rest(`profiles?id=eq.${t[0].pid}&${sel}`)
+                           : await rest(`profiles?web_hash=eq.${h}&${sel}`);
+    if (rows?.length) return { p: rows[0] };
+    if (!body.jwt) return { status: 401, error: "bad_token" };
+  }
   if (body.jwt) {
     const r = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: KEY, Authorization: `Bearer ${body.jwt}` } });
     if (!r.ok) return { status: 401, error: "bad_login" };
@@ -114,11 +123,7 @@ async function who(body: any): Promise<{ p?: any; status?: number; error?: strin
     }
     return { p: rows[0] };
   }
-  const token = String(body.token || "");
-  if (token.length < 20) return { status: 401, error: "no_login" };
-  const rows = await rest(`profiles?web_hash=eq.${await sha256(token)}&${sel}`);
-  if (!rows?.length) return { status: 401, error: "bad_token" };
-  return { p: rows[0] };
+  return { status: 401, error: "no_login" };
 }
 
 Deno.serve(async (req) => {
@@ -143,6 +148,17 @@ Deno.serve(async (req) => {
   const owner = !!rec.owner;
   const page = owner ? "home" : (p.page ? `u${p.page}` : null);
 
+  if (body.action === "session") {          // a long-lived login for this device
+    const b = new Uint8Array(32); crypto.getRandomValues(b);
+    const tok = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    await rest("web_tokens", { method: "POST", body: JSON.stringify({ hash: await sha256(tok), pid: p.id }) });
+    return json({ token: tok });
+  }
+  if (body.action === "logout") {           // this device only
+    const token = String(body.token || "");
+    if (token.length >= 20) await rest(`web_tokens?hash=eq.${await sha256(token)}`, { method: "DELETE" });
+    return json({ ok: true });
+  }
   if (body.action === "me") {
     const used = await rest(`qa_usage?pid=eq.${p.id}&t=gte.${dayStart()}&select=id`);
     const cfg = await getCfg();

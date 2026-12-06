@@ -60,7 +60,9 @@ def set_cols(pid, **cols):
 
 
 def web_token(pid, token):
-    set_cols(pid, web_hash=hashlib.sha256(token.encode()).hexdigest())
+    """a site login for one more device (older devices stay signed in)."""
+    _req("POST", "web_tokens", {"hash": hashlib.sha256(token.encode()).hexdigest(), "pid": pid},
+         {"Prefer": "return=minimal"})
 
 
 def add_usage(pid, usd, kind, via="telegram"):

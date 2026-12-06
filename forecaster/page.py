@@ -792,7 +792,13 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      var t=want(); if(KEY=='home' && t && t!=KEY && !/me=1/.test(location.search)) fetch(url(t),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(t)); }}); }}
    else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_me')}}catch(err){{}} }} }}).catch(function(){{}}); }}
  ME=fcMe();
- if(SB) SB.auth.getSession().then(function(r){{ var se=r.data && r.data.session; if(se) JWT=se.access_token; loadMe(); }}); else loadMe();
+ // after Google sign-in, swap to our own login for this device: Google's browser session got lost
+ // when the page reloaded during its refresh (6/12); ours stays until this device signs out
+ if(TOKEN || !SB) loadMe();
+ else SB.auth.getSession().then(function(r){{ var se=r.data && r.data.session; if(!se) return;
+   JWT=se.access_token;
+   api('session').then(function(x){{ if(x && x.token){{ TOKEN=x.token; try{{localStorage.setItem('fc_token', TOKEN)}}catch(err){{}} }} loadMe(); }})
+     .catch(function(){{ loadMe(); }}); }});
  showMe();
  $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
  $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
@@ -846,7 +852,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      if(r.ok){{ if(pin){{ ME.has_home=true; ME.lat=pin[0]; ME.lon=pin[1]; ME.addr=body.addr; }} showMe();
        msg('✅ נשמר.'+(pin && !(ME && ME.owner)?' הדף של הבית שלך ייבנה תוך כ-10 דקות, והאתר יעבור אליו לבד.':'')); }}
      else msg(r.error=='out_of_area'?'❌ המקום מחוץ לגוש דן ולירושלים.':'שגיאה: '+(r.error||''),true); }}); }};
- $('sOut').onclick=function(){{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}}catch(err){{}} if(SB) SB.auth.signOut();
+ $('sOut').onclick=function(){{ if(TOKEN) api('logout').catch(function(){{}}); try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}}catch(err){{}} if(SB) SB.auth.signOut();
    ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; }};
  var ST={{ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'}};
  $('cSave').onclick=function(){{ $('cMsg').textContent='שומר...';
