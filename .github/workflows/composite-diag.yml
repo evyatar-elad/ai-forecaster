@@ -1,0 +1,15 @@
+name: composite-diag
+# IMS COMPOSITE_RADAR vs the Bet Dagan PPI above the owner's area. Prints times and mm/h only.
+on: { workflow_dispatch: {} }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q requests requests-ntlm h5py numpy scipy pyproj pillow
+      - env:
+          IMS_DATA_USER: ${{ secrets.IMS_DATA_USER }}
+          IMS_DATA_PASS: ${{ secrets.IMS_DATA_PASS }}
+        run: python tools/composite_diag.py
