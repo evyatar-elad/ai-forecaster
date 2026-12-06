@@ -597,11 +597,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     ride = ""
     if win_today:
         ride = (f'<div class="dayh">🚲 מתי לרכוב היום</div>{ride_bar(win_today, "עכשיו")}')
-    lau = R.laundry(loc["outlook"], now)
-    sun = ""
-    if "sun" in config.USER_EXTRAS.get(key, ()):
-        _l = config.LOCATIONS.get(key)
-        sun = R.sun_line(loc["outlook"], now, _l[1], _l[2]) if _l else R.sun_line(loc["outlook"], now)
+    _l = config.LOCATIONS.get(key)
+    lau = R.sun_laundry(loc["outlook"], now, _l[1], _l[2]) if _l else R.sun_laundry(loc["outlook"], now)
     A.append(f'<section class="card hero o1"><div class="place">📍 <span id="placeName">{e(title)}</span> · {R.day_label(now, now)} · '
              f'<span id="clock">{now:%H:%M}</span></div>'
              f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'
@@ -614,7 +611,6 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + f'<div class="chips">{wear_chips(R.wear_for_day(fc.get("wear"), hours, now))}</div>'
              + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if ai_fresh and (fc.get("wear") or {}).get("tip") else "")
              + (f'<p class="sub">{e(lau)}</p>' if lau else "")
-             + (f'<p class="sub">{e(sun)}</p>' if sun else "")
              + '</section>')
 
     # today's remaining hours (at least the next 8), split over two columns on desktop
@@ -880,10 +876,6 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      var qi=document.createElement('input'); qi.type='number'; qi.min=0; qi.max=500; qi.value=u.qa_per_day; qi.style.width='4em';
      qi.onchange=function(){{ api('admin_quota',{{id:u.id,qa_per_day:+qi.value}}).then(function(x){{ q.firstChild.textContent = x.ok ? 'שאלות ביום ✅ ' : 'שאלות ביום ❌ '; }}); }};
      q.appendChild(qi); d.appendChild(q);
-     var sl=document.createElement('label'); sl.className='mute'; sl.style.marginInlineStart='12px';
-     var sc=document.createElement('input'); sc.type='checkbox'; sc.checked=!!u.sun;
-     sc.onchange=function(){{ api('admin_extra',{{id:u.id,sun:sc.checked}}).then(function(x){{ sl.lastChild.textContent = x.ok ? ' ☀️ שעות שמש בדף ✅' : ' ☀️ שעות שמש בדף ❌'; }}); }};
-     sl.appendChild(sc); sl.appendChild(document.createTextNode(' ☀️ שעות שמש בדף')); d.appendChild(sl);
      d.appendChild(document.createElement('br'));
      function btn(txt,f){{ var b=document.createElement('button'); b.type='button'; b.className='tb'; b.textContent=txt; b.onclick=f; d.appendChild(b); }}
      if(u.status!='ok') btn('✅ לאשר',function(){{ api('admin_set',{{id:u.id,status:'ok'}}).then(loadAdm); }});

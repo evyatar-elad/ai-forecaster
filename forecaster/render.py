@@ -98,41 +98,60 @@ def laundry(outlook, now):
     return f"🧺 כביסה {lab}- תתייבש לאט (מעונן או לח)"
 
 
-def sun_line(hourly, now, lat=32.08, lon=34.78):
-    """WHEN the sun is out today and tomorrow (per-person extra): daylight hours with
-    little cloud and no rain, as ranges. After sunset only tomorrow.
-    -> '☀️ שמש: היום 10:00-13:00 · מחר 08:00-11:00, 14:00-16:00'"""
-    def ranges(day):
+def sun_laundry(hourly, now, lat=32.08, lon=34.78):
+    """One line for everyone: WHEN the sun is out today/tomorrow + whether to hang laundry
+    (they go together: sun = laundry dries). After sunset only tomorrow; laundry talks about
+    today until 13:00, then tomorrow. Summer days that are sunny all day stay short.
+    -> '☀️ היום שמש 10:00-12:00 · מחר שמש כל היום. 🧺 כביסה היום: אפשר לתלות'"""
+    def day_info(day):
         rows = rest_of_day(hourly or [], now, day)
-        if not rows:
-            return None
-        light, sunny = [], []
+        light, sunny, rainy, humid = [], [], False, []
         for h in rows:
             t = datetime.fromisoformat(h["t"]).replace(tzinfo=config.TZ)
             if not is_day(t + timedelta(minutes=30), lat, lon):
                 continue
             light.append(t)
+            rainy = rainy or (h.get("p") or 0) >= 0.4
             if (h.get("cloud") or 0) < 50 and (h.get("p") or 0) < 0.3:
                 sunny.append(t)
+                humid.append((h.get("rh") or 60) >= 85)
         if not light:
             return None
         if not sunny:
-            return "כנראה בלי שמש"
-        if len(sunny) == len(light) and len(light) >= 4:
-            return "כמעט כל היום"
-        out, a, b = [], sunny[0], sunny[0]
-        for t in sunny[1:]:
-            if t - b == timedelta(hours=1):
-                b = t
-            else:
-                out.append((a, b)); a = b = t
-        out.append((a, b))
-        return ", ".join(f"{x:%H}:00-{y.hour + 1:02d}:00" for x, y in out)
+            txt = "כמעט בלי שמש"
+        elif len(sunny) == len(light) and len(light) >= 4:
+            txt = "כל היום"
+        else:
+            out, a, b = [], sunny[0], sunny[0]
+            for t in sunny[1:]:
+                if t - b == timedelta(hours=1):
+                    b = t
+                else:
+                    out.append((a, b)); a = b = t
+            out.append((a, b))
+            txt = ", ".join(f"{x:%H}:00-{y.hour + 1:02d}:00" for x, y in out)
+        if rainy:
+            dry = "לא לתלות בחוץ, צפוי גשם"
+        elif len(sunny) >= 3 and not all(humid):
+            dry = "אפשר לתלות"
+        else:
+            dry = "תתייבש לאט (מעט שמש)"
+        return txt, dry, bool(sunny)
     after_sunset = now.hour >= 12 and not is_day(now, lat, lon)
-    today = None if after_sunset else ranges(0)
-    tom = ranges(1)
-    parts = ([f"היום {today}"] if today else []) + ([f"מחר {tom}"] if tom else [])
-    return ("☀️ שמש: " + " · ".join(parts)) if parts else ""
+    today = None if after_sunset else day_info(0)
+    tom = day_info(1)
+    def part(lab, info):
+        return f"{lab} {info[0]}" if info[0] == "כמעט בלי שמש" else f"{lab} שמש {info[0]}"
+    parts = ([part("היום", today)] if today else []) + ([part("מחר", tom)] if tom else [])
+    if not parts:
+        return ""
+    icon = "☀️" if (today and today[2]) or (not today and tom and tom[2]) else "☁️"
+    line = f"{icon} " + " · ".join(parts)
+    if today and now.hour < 13:
+        line += f". 🧺 כביסה היום: {today[1]}"
+    elif tom:
+        line += f". 🧺 כביסה מחר: {tom[1]}"
+    return line
 
 
 def umbrella_word(p):
