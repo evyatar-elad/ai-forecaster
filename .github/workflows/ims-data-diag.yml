@@ -23,10 +23,12 @@ jobs:
           print("root:", r.status_code, r.headers.get("server"), "auth:", r.headers.get("www-authenticate"))
           if r.status_code != 200:
               raise SystemExit(0)
-          links = sorted(set(re.findall(r'href="([^"?#]+)"', r.text)))
+          print("root html head:", r.text[:700].replace("\n", " "))
+          links = sorted(set(re.findall(r'(?i)href="([^"?#]+)"', r.text)))
           print("root links:", links[:40])
-          for d in ("IMS_RADAR/", "IMS_RADAR_RAW/", "COMPOSITE_RADAR/", "INCA/", "MANUALS/"):
-              x = s.get(base + d, timeout=40)
-              names = re.findall(r'href="([^"?#]+)"', x.text)
+          for d in [l for l in links if l.rstrip("/").split("/")[-1].upper() in ("IMS_RADAR", "IMS_RADAR_RAW", "COMPOSITE_RADAR", "INCA", "RADAR_IMS", "RAW_RADAR_IMS", "RADAR_COMPOSITE")] or ["IMS_RADAR/"]:
+              d = d if d.startswith("http") else requests.compat.urljoin(base, d)
+              x = s.get(d, timeout=40)
+              names = re.findall(r'(?i)href="([^"?#]+)"', x.text)
               print(f"\n{d} -> {x.status_code}, {len(names)} links; last:", names[-6:])
           PY
