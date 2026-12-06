@@ -100,8 +100,7 @@ def laundry(outlook, now):
 
 def sun_laundry(hourly, now, lat=32.08, lon=34.78):
     """One line for everyone: WHEN the sun is out today/tomorrow + whether to hang laundry
-    (they go together: sun = laundry dries). After sunset only tomorrow; laundry talks about
-    today until 13:00, then tomorrow. Summer days that are sunny all day stay short.
+    (they go together: sun = laundry dries). Today until sunset, then only tomorrow. Summer days that are sunny all day stay short.
     -> '☀️ היום שמש 10:00-12:00 · מחר שמש כל היום. 🧺 כביסה היום: אפשר לתלות'"""
     def day_info(day):
         rows = rest_of_day(hourly or [], now, day)
@@ -150,7 +149,7 @@ def sun_laundry(hourly, now, lat=32.08, lon=34.78):
         return ""
     icon = "☀️" if (today and today[2]) or (not today and tom and tom[2]) else "☁️"
     line = f"{icon} " + " · ".join(parts)
-    if today and now.hour < 13:
+    if today:                 # today until sunset, then tomorrow
         line += f". 🧺 כביסה היום: {today[1]}"
     elif tom:
         line += f". 🧺 כביסה מחר: {tom[1]}"
