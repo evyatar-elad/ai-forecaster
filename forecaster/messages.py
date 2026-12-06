@@ -98,6 +98,18 @@ def report_from_text(text):
     return None
 
 
+def now_box(an, fc, now, key="home"):
+    """the hero's live lines for the site (fetched every minute, so the page is never
+    staler than the bot): headline + radar line + forecast line, same as the page."""
+    fc = fc or R.rule_forecast(an, now)
+    region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
+    fc = R.region_fc(fc, region)
+    hours = T.build(an, fc, now, loc=key, region=region)
+    sm = T.summary(hours, an["locations"][key].get("radar"), now)
+    return {"t": int(now.timestamp()), "head": sm["head"], "radar": sm["radar"], "fc": sm["fc"],
+            "exp": sm.get("exp", 0)}
+
+
 def timeline_text(an, fc, now, key="home"):
     """plain-text official timeline (what the page shows), for the Q&A model."""
     import re

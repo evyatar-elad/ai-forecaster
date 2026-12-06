@@ -126,6 +126,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "bad request" }, 400); }
+  if (body.action === "now") {             // public: the live "now" lines of one page (no personal data)
+    const key = String(body.key || "");
+    if (!/^(home|katamon|u[0-9a-f]{16})$/.test(key)) return json({ error: "bad key" }, 400);
+    const r = await rest(`contexts?key=eq.now:${key}&select=body`);
+    return json(r?.[0]?.body ? JSON.parse(r[0].body) : {});
+  }
   let w;
   try { w = await who(body); } catch (e) {
     console.error("who failed", String(e));

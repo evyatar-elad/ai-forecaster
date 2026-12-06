@@ -601,9 +601,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              f'<span id="clock">{now:%H:%M}</span></div>'
              f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'
              f'<span class="fl">{feels}<br>{e(temps)}{("<br>" + e(vs)) if vs else ""}</span></div>'
-             f'<p class="say" data-exp="{sm["exp"]}">{e(sm["head"])}</p>'
-             + (f'<p class="src-line">{e(sm["radar"])}</p>' if sm["radar"] else "")
-             + (f'<p class="src-line">{e(sm["fc"])}</p>' if sm["fc"] else "")
+             f'<p class="say" id="nowHead" data-exp="{sm["exp"]}">{e(sm["head"])}</p>'
+             + f'<p class="src-line" id="nowRadar"{"" if sm["radar"] else " hidden"}>{e(sm["radar"])}</p>'
+             + f'<p class="src-line" id="nowFc"{"" if sm["fc"] else " hidden"}>{e(sm["fc"])}</p>'
              + pill + chart
              + '<p class="src-line">👕 מה ללבוש עד חצות</p>'
              + f'<div class="chips">{wear_chips(R.wear_for_day(fc.get("wear"), hours, now))}</div>'
@@ -812,6 +812,13 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      $('instGo').hidden=false; $('inst').hidden=false; }});
    $('instGo').onclick=function(){{ if(!ev) return; ev.prompt(); ev.userChoice.then(function(){{ $('inst').hidden=true; }}); }};
    window.addEventListener('appinstalled', function(){{ $('inst').hidden=true; }}); }})();
+ // live "now" lines: the page is rebuilt every few minutes, the bot's newest reading
+ // is fetched every minute so the headline is never older than Telegram's
+ function liveNow(){{ api('now',{{key:KEY}}).then(function(n){{ if(!n || !n.t || n.t<=+age.getAttribute('data-gen')) return;
+   $('nowHead').textContent=n.head; $('nowHead').setAttribute('data-exp', n.exp||0);
+   [['nowRadar',n.radar],['nowFc',n.fc]].forEach(function(x){{ $(x[0]).textContent=x[1]||''; $(x[0]).hidden=!x[1]; }});
+   gen=n.t; age.setAttribute('data-gen', n.t); tickAge(); }}).catch(function(){{}}); }}
+ liveNow(); setInterval(liveNow, 60000);
  if($('joinA')) $('joinA').onclick=function(ev){{ ev.preventDefault(); $('setDlg').showModal(); }};
  $('setBtn').onclick=function(){{ $('setDlg').showModal(); if(ME && ME.owner) loadAdm();
    if(ME && ME.lat!=null && !pin) setTimeout(function(){{ setPin(ME.lat,ME.lon,15); msg(''); }},50); }};

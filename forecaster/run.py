@@ -717,6 +717,16 @@ class Bot:
         elif txt:
             self.answer_free_text(txt, now, cid=cid)
 
+    def step_now_boxes(self, now):
+        """every cycle: the live "now" lines of every page, for the site to fetch."""
+        if not db.enabled() or not self.an:
+            return
+        keys = ["home", "katamon"] + [self.ukey(cid) for cid in self.users]
+        items = {f"now:{k}": json.dumps(messages.now_box(self.an, self.fc, now, key=k), ensure_ascii=False)
+                 for k in keys if k in self.an["locations"] and self.an["locations"][k].get("outlook")}
+        if items:
+            db.put_contexts(items)
+
     def step_contexts(self, now):
         """what the site's chat needs to answer like the bot (the server has no forecast of its own)."""
         if not db.enabled() or not self.an or not self.models:
@@ -915,6 +925,7 @@ class Bot:
                                      silent=not sound)
             if self.users:
                 self.save_rt()
+        self._safe("now boxes", self.step_now_boxes, now)
         self._safe("contexts", self.step_contexts, now)
         if self.an:
             self._safe("briefs", self.step_briefs, now)
