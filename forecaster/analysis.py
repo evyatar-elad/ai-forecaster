@@ -94,7 +94,7 @@ def radar_now(loc_radar, outlook=None, obs=None):
             if outlook[j]["p"] < 0.35 and outlook[j + 1]["p"] < 0.35:
                 stop_model = outlook[j]["t"]
                 break
-    return {"raining": raining, "rate": round(now_rate, 1), "near": near_now, "gauge": gauge,
+    return {"raining": raining, "filled": bool(series[cur].get("filled")) and not gauge_wet, "rate": round(now_rate, 1), "near": near_now, "gauge": gauge,
             "max15": loc_radar.get("max15") or 0, "frame_age": round(frame_age), "now_t": series[cur]["t"],
             "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
             "stop_model": stop_model, "horizon": horizon,

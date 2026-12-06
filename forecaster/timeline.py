@@ -441,6 +441,8 @@ def summary(hours, rad, now):
         out["near"] = True
     elif wet_now:
         w = R.RAIN[hours[0]["show"]][0]
+        if rad and rad.get("filled") and not rep:     # point dry, strong rain right next to it
+            w = f"{w} (כנראה - המכ\"ם רואה אותו ממש לידך)"
         hz_end, hz_txt = _horizon(now)
         cont = "כל הלילה" if hz_txt == "הלילה" else "עד סוף היום"
         dry = next((h for h in hours if h["show"] == "none"), None)

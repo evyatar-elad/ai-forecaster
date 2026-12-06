@@ -56,6 +56,22 @@ def public_state(st):
     return {k: v for k, v in st.items() if k not in PRIVATE_STATE}
 
 
+NEAR_FILL = 2.0     # mm/h within 3 km while the point reads dry
+
+
+def fill_near(radar_data):
+    """Both radars have a blind strip over central Tel Aviv (RainViewer seems to get Israel from the
+    same IMS radar): the point reads 0 while heavy rain shows 1-2 km away (6/12 evening: 0 at the
+    point, 15-25 mm/h within 3 km, heavy rain outside). When the point is dry but there is
+    >= NEAR_FILL mm/h within 3 km, assume it rains here too at half that strength, and mark it
+    ("probably") - decided with the owner, 6/12."""
+    for loc in (radar_data or {}).get("locations", {}).values():
+        for f in loc["past"] + loc["future"]:
+            if (f["rate"] or 0) < 0.2 and (f["near"] or 0) >= NEAR_FILL:
+                f["rate"] = round(f["near"] * 0.5, 2)
+                f["filled"] = True
+
+
 def merge_radars(ims, rv):
     """IMS has a blind strip north of Bet Dagan (over central Tel Aviv: zero-holes inside
     rain, seen 6/12). Per place and per 10-minute step take the wetter of the two radars,
@@ -278,6 +294,7 @@ class Bot:
         r = r or rv
         if r is None:
             return False
+        fill_near(r)
         self.radar_rv = rv
         new = not self.radar or r["time"] != self.radar["time"] or r.get("src") != self.radar.get("src")
         self.radar = r
