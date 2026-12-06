@@ -749,11 +749,18 @@ class Bot:
 
     def radar_factor(self):
         """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
-        rb = (self.verify or {}).get("radar") or {}
-        if rb.get("src", "rv") != (self.radar or {}).get("src", "rv"):
-            return None                 # learned for the other radar: start fresh
-        r = rb.get("ratio")
-        return max(1.0, min(4.0, r)) if r and rb.get("hours", 0) >= 5 else None
+        v = self.verify or {}
+        src = (self.radar or {}).get("src", "rv")
+        own = v.get("radar") or {}
+        if own.get("src", "rv") != src:
+            own = {}
+        # until IMS has its own 5 wet hours, use RainViewer's: the merged value is never
+        # below RainViewer, and without any factor everything read ~3x too weak (6/12)
+        for rb in (own, v.get("radar_rv") or (v.get("radar") if (v.get("radar") or {}).get("src", "rv") == "rv" else None) or {}):
+            r = rb.get("ratio")
+            if r and rb.get("hours", 0) >= 5:
+                return max(1.0, min(4.0, r))
+        return None
 
     def record_report(self, kind, now):
         """the user says what is happening outside: ground truth for 30 minutes + learning."""

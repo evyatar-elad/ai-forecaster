@@ -55,9 +55,13 @@ def radar_bias(data_dir, days=21, station="178", src=None):
         for line in open(path, encoding="utf-8"):
             try:
                 rec = json.loads(line)
-                if rec.get("src", "rv") != src:
+                rs = rec.get("src", "rv")
+                if rs == src:
+                    mmh = rec["gauges"][station]
+                elif src == "rv" and rec.get("rv_gauges"):
+                    mmh = rec["rv_gauges"][station]     # RainViewer kept running next to IMS
+                else:
                     continue
-                mmh = rec["gauges"][station]
             except (ValueError, KeyError, TypeError):
                 continue
             if rec["t"] in seen or mmh is None:
@@ -160,6 +164,8 @@ def _run(data_dir, days, region):
     res["ai_week"] = {"this": score(week["this"]), "prev": score(week["prev"])}
     if region == "dan":
         res["radar"] = radar_bias(data_dir, days)
+        if res["radar"]["src"] != "rv":
+            res["radar_rv"] = radar_bias(data_dir, days, src="rv")
     return res
 
 
