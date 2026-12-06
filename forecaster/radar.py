@@ -197,11 +197,17 @@ def approach(grid: Grid, field, lat, lon, u, v, t0, thr=0.5, lane_km=5):
 
 
 def run(session=None, extra=None):
-    """Full radar step. -> dict ready for JSON."""
+    """Full RainViewer radar step. -> dict ready for JSON."""
     grid = Grid()
     frames = fetch_frames(grid, session)
     times = [t for t, _ in frames]
     rates = [dbz_to_rate(d) for _, d in frames]
+    return process(grid, times, rates, extra, src="rv")
+
+
+def process(grid, times, rates, extra=None, src="rv"):
+    """shared by RainViewer and the IMS radar: frames (10 min apart, mm/h) -> motion,
+    nowcast and what each place / rain gauge sees."""
     uv, fc = nowcast(rates)
     step_s = 600
     # motion: px per 10 min -> km/h, direction it comes FROM (meteorological)
@@ -238,9 +244,9 @@ def run(session=None, extra=None):
         f = point_series(grid, [fc[2], fc[5]], glat, glon, rad_km=1)
         gauges_fc[name] = [f[0][0], f[1][0]]
     wet = rates[-1] > 0.2
-    return {"gauges": gauges, "gauges_fc": gauges_fc,
+    return {"src": src, "gauges": gauges, "gauges_fc": gauges_fc,
         "time": times[-1],
-        "frames": len(frames),
+        "frames": len(rates),
         "motion": {"speed_kmh": round(speed), "from_deg": round(from_deg)},
         "area_wet_km2": round(float(wet.sum() * grid.km_per_px ** 2)),
         "max_rate": round(float(rates[-1].max()), 1),

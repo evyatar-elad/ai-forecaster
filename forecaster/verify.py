@@ -35,9 +35,19 @@ def observed_hours(data_dir, loc="home", days=21):
     return out
 
 
-def radar_bias(data_dir, days=21, station="178"):
+def _radar_src(data_dir):
+    """the radar the bot uses now (the last log record)."""
+    paths = sorted(glob.glob(os.path.join(data_dir, "log", "radar-*.jsonl")))
+    try:
+        return json.loads(open(paths[-1], encoding="utf-8").read().strip().splitlines()[-1]).get("src", "rv")
+    except (IndexError, ValueError, OSError):
+        return "rv"
+
+
+def radar_bias(data_dir, days=21, station="178", src=None):
     """How much rain the radar shows above the Tel Aviv coast gauge, vs what the gauge
     measured, over hours where either saw rain. -> {"ratio": gauge/radar, "hours": n}"""
+    src = src or _radar_src(data_dir)
     cutoff = datetime.now(config.TZ) - timedelta(days=days)
     rad = defaultdict(float)
     for path in sorted(glob.glob(os.path.join(data_dir, "log", "radar-*.jsonl"))):
@@ -45,6 +55,8 @@ def radar_bias(data_dir, days=21, station="178"):
         for line in open(path, encoding="utf-8"):
             try:
                 rec = json.loads(line)
+                if rec.get("src", "rv") != src:
+                    continue
                 mmh = rec["gauges"][station]
             except (ValueError, KeyError, TypeError):
                 continue
@@ -60,8 +72,8 @@ def radar_bias(data_dir, days=21, station="178"):
     r_sum = sum(rad[h] for h in hours)
     g_sum = sum(obs[h] for h in hours)
     if len(hours) < 5 or r_sum < 0.5:
-        return {"hours": len(hours), "ratio": None, "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
-    return {"hours": len(hours), "ratio": round(g_sum / r_sum, 2), "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
+        return {"src": src, "hours": len(hours), "ratio": None, "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
+    return {"src": src, "hours": len(hours), "ratio": round(g_sum / r_sum, 2), "radar_mm": round(r_sum, 1), "gauge_mm": round(g_sum, 1)}
 
 
 GAUGE_POINT = {"dan": "home", "jlm": "givat_shaul"}
@@ -200,20 +212,25 @@ def radar_compare(data_dir, start=None):
                     gauge[(sid, int(datetime.fromisoformat(v[0]).timestamp()))] = v[1]
                 except ValueError:
                     pass
-    rv = {}                            # (sid, frame ts) -> [now, +30, +60]
+    rv, ims = {}, {}                   # (sid, frame ts) -> [now, +30, +60]
     for r in _jsonl(data_dir, "radar"):
         if r["t"] < start - 3600:
             continue
         g, gf = r.get("gauges") or {}, r.get("gauges_fc") or {}
+        main = ims if r.get("src") == "ims" else rv
         for sid in GAUGE_KEYS:
             if sid in g:
-                rv[(sid, r["t"] // 600 * 600)] = [g[sid]] + list(gf.get(sid) or [None, None])
+                main[(sid, r["t"] // 600 * 600)] = [g[sid]] + list(gf.get(sid) or [None, None])
+        g2, gf2 = r.get("rv_gauges") or {}, r.get("rv_gauges_fc") or {}
+        for sid in GAUGE_KEYS:
+            if sid in g2:
+                rv[(sid, r.get("rv_t", r["t"]) // 600 * 600)] = [g2[sid]] + list(gf2.get(sid) or [None, None])
     rb = {}                            # (sid, fetch ts rounded to 10 min) -> [now, +30, +60]
     for r in _jsonl(data_dir, "rainbow"):
         for sid, v in (r.get("pts") or {}).items():
             rb[(sid, (r["t"] + 300) // 600 * 600)] = v
     leads = {"now": 0, "30": 1, "60": 2}
-    score = {src: {ld: {"hit": 0, "miss": 0, "fa": 0, "n": 0} for ld in leads} for src in ("rv", "rb")}
+    score = {src: {ld: {"hit": 0, "miss": 0, "fa": 0, "n": 0} for ld in leads} for src in ("ims", "rv", "rb")}
     dis = {"n": 0, "rv": 0, "rb": 0}
     wet = 0
     for (sid, T), mm in gauge.items():
@@ -226,8 +243,9 @@ def radar_compare(data_dir, start=None):
             # RainViewer frame labelled T matches the gauge interval ending at T;
             # Rainbow fetched at T-10 gives the minutes [T-10, T)
             p_rv = rv.get((sid, T - mins * 60))
+            p_ims = ims.get((sid, T - mins * 60))
             p_rb = rb.get((sid, T - 600 - mins * 60))
-            for src, p in (("rv", p_rv), ("rb", p_rb)):
+            for src, p in (("ims", p_ims), ("rv", p_rv), ("rb", p_rb)):
                 val = p[i] if p and len(p) > i else None
                 if val is None:
                     continue
@@ -249,9 +267,15 @@ def radar_compare(data_dir, start=None):
             d = c["hit"] + c["miss"] + c["fa"]
             c["csi"] = round(100 * c["hit"] / d) if d else None
     # at the owner's home: what each radar said, side by side, with his own reports
-    home_rv = {}
+    home_rv, home_ims = {}, {}
     for r in _jsonl(data_dir, "radar"):
-        if r["t"] >= start - 3600 and r.get("home"):
+        if r["t"] < start - 3600 or not r.get("home"):
+            continue
+        if r.get("src") == "ims":
+            home_ims[r["t"] // 600 * 600] = r["home"][0]
+            if r.get("rv_home"):
+                home_rv[r.get("rv_t", r["t"]) // 600 * 600] = r["rv_home"][0]
+        else:
             home_rv[r["t"] // 600 * 600] = r["home"][0]
     reps = [r for r in _jsonl(data_dir, "reports") if r.get("t", 0) >= start]
     home = []
@@ -262,7 +286,8 @@ def radar_compare(data_dir, start=None):
         t10 = r["t"] // 600 * 600
         rv_now = home_rv.get(t10, home_rv.get(t10 - 600))
         rep = next((x["kind"] for x in reps if abs(x["t"] - r["t"]) <= 900), None)
-        home.append({"t": r["t"], "rb": v, "rv": rv_now, "rep": rep})
+        ims_now = home_ims.get(t10, home_ims.get(t10 - 600))
+        home.append({"t": r["t"], "rb": v, "rv": rv_now, "ims": ims_now, "rep": rep})
     out_home = home[-12:]
     return {"home": out_home, "start": int(start), "end": int(start) + 30 * 86400, "wet": wet,
             "n_rainbow": len(rb), "sources": score, "disagree": dis}

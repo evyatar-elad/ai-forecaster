@@ -6,3 +6,5 @@ scipy>=1.14
 pysteps>=1.21,<2
 opencv-python-headless>=4.10
 anthropic>=2,<3
+requests-ntlm>=1.2
+h5py>=3.9

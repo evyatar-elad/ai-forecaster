@@ -401,9 +401,9 @@ def radars_html(r, rb_state):
     if not any(c["n"] for src in r["sources"].values() for c in src.values()):
         out.append('<p class="mute">עוד אין ציונים: כל בדיקה נשפטת מול מד הגשם אחרי שהוא מדווח (באיחור של 10-40 דק\'), '
                    'והציון נספר בעיקר כשיורד גשם באחת התחנות.</p>')
-    names = {"rv": "RainViewer (היום)", "rb": "Rainbow.ai (ניסוי)"}
+    names = {"ims": "מכ\"ם השירות (ראשי)", "rv": "RainViewer (גיבוי)", "rb": "Rainbow.ai (ניסוי)"}
     rows = ['<tr><th></th><th>עכשיו</th><th>בעוד 30 דק\'</th><th>בעוד שעה</th></tr>']
-    for src in ("rv", "rb"):
+    for src in [x for x in ("ims", "rv", "rb") if x in r["sources"]]:
         cells = []
         for ld in ("now", "30", "60"):
             c = r["sources"][src][ld]
@@ -416,9 +416,9 @@ def radars_html(r, rb_state):
         def _w(v):
             return "-" if v is None else ("יבש" if v < 0.1 else R.RAIN[R.rate_key(max(v, 0.2))][0])
         REP = {"heavy": "⛈️ כתבת: חזק", "light": "🌦 כתבת: קצת", "dry": "☀️ כתבת: יבש"}
-        hr = ['<tr><th>שעה</th><th>RainViewer</th><th>Rainbow עכשיו</th><th>Rainbow +30</th><th>אתה</th></tr>']
+        hr = ['<tr><th>שעה</th><th>השירות</th><th>RainViewer</th><th>Rainbow</th><th>Rainbow +30</th><th>אתה</th></tr>']
         for x in reversed(r["home"]):
-            hr.append(f'<tr><td>{_d3.fromtimestamp(x["t"], config.TZ):%H:%M}</td><td>{_w(x["rv"])}</td>'
+            hr.append(f'<tr><td>{_d3.fromtimestamp(x["t"], config.TZ):%H:%M}</td><td>{_w(x.get("ims"))}</td><td>{_w(x["rv"])}</td>'
                       f'<td>{_w(x["rb"][0])}</td><td>{_w(x["rb"][1])}</td><td>{REP.get(x["rep"], "")}</td></tr>')
         out.append('<h4>🏠 אצלך בבית (הבדיקות האחרונות)</h4><table class="sc">' + "".join(hr) + "</table>"
                    '<p class="mute">כשיורד אצלך משהו אחר ממה שכתוב, אפשר לכתוב לבוט "יורד גשם חזק" / "יורד קצת" / "יבש" - '

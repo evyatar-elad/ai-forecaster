@@ -20,7 +20,7 @@ from datetime import datetime
 
 import requests
 
-from . import ai, analysis, config, db, ims, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
+from . import ai, analysis, config, db, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -111,6 +111,7 @@ class Bot:
         self.state = load(STATE, {})
         self.models = None
         self.radar = None
+        self.radar_rv = None
         self.an = None
         self.fc = load(os.path.join(DATA, "forecast.json"), None)
         if self.fc and "hours" not in self.fc:    # old format -> redo
@@ -231,22 +232,47 @@ class Bot:
             for k, st in smap.items():
                 if st.get("lat") is not None:
                     gauges[str(st["id"])] = (st["lat"], st["lon"])
-            r = radar.run(self.s, gauges)
         except Exception as e:
-            print("radar failed:", e)
+            print("radar gauges failed:", e)
+            gauges = {}
+        # RainViewer: backup, the live-map overlay, and the radar comparison
+        rv = None
+        try:
+            rv = radar.run(self.s, gauges)
+        except Exception as e:
+            print("rainviewer failed:", e)
+        # the IMS radar (Bet Dagan, with their permission): the main source when it works
+        r = None
+        if ims_radar.enabled():
+            try:
+                r = ims_radar.run(extra=gauges)
+                self.state.pop("ims_radar_error", None)
+            except Exception as e:
+                msg = f"{e.__class__.__name__}: {e}"[:200]
+                print("IMS radar failed:", msg)
+                self.state["ims_radar_error"] = {"t": int(time.time()), "err": msg}
+        r = r or rv
+        if r is None:
             return False
-        new = not self.radar or r["time"] != self.radar["time"]
+        self.radar_rv = rv
+        new = not self.radar or r["time"] != self.radar["time"] or r.get("src") != self.radar.get("src")
         self.radar = r
         return new
 
     def log_obs(self, now):
-        rec = {"t": self.radar["time"]}
+        rec = {"t": self.radar["time"], "src": self.radar.get("src", "rv")}
         for k, loc in self.radar["locations"].items():
             p = loc["past"][-1]
             rec[k] = [p["rate"], p["near"]]
         if self.radar.get("gauges"):
             rec["gauges"] = self.radar["gauges"]      # radar above each IMS station (station id -> mm/h)
             rec["gauges_fc"] = self.radar.get("gauges_fc")   # our nowcast there for +30/+60 min
+        rv = getattr(self, "radar_rv", None)
+        if rv and rv is not self.radar:               # RainViewer alongside, for the comparison
+            rec["rv_t"] = rv["time"]
+            rec["rv_gauges"], rec["rv_gauges_fc"] = rv.get("gauges"), rv.get("gauges_fc")
+            p = rv["locations"]["home"]["past"][-1]
+            rec["rv_home"] = [p["rate"], p["near"]]
         append_log("radar", rec, now)
 
     def log_fc(self, now):
@@ -694,6 +720,8 @@ class Bot:
     def radar_factor(self):
         """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
         rb = (self.verify or {}).get("radar") or {}
+        if rb.get("src", "rv") != (self.radar or {}).get("src", "rv"):
+            return None                 # learned for the other radar: start fresh
         r = rb.get("ratio")
         return max(1.0, min(4.0, r)) if r and rb.get("hours", 0) >= 5 else None
 
@@ -798,7 +826,9 @@ class Bot:
     def build_page(self, now):
         if self.radar:
             maps.radar_png(os.path.join(SITE, "radar.png"), self.radar)
-            maps.nowcast_frames(self.radar, os.path.join(SITE, "nowcast"))
+            ov = self.radar if getattr(self.radar.get("_grid"), "z", None) else getattr(self, "radar_rv", None)
+            if ov:          # the live map's overlay needs the web-mercator (RainViewer) grid
+                maps.nowcast_frames(ov, os.path.join(SITE, "nowcast"))
         static = os.path.join(ROOT, "static")
         if os.path.isdir(static):
             shutil.copytree(static, SITE, dirs_exist_ok=True)

@@ -54,6 +54,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           IMS_TOKEN: ${{ secrets.IMS_TOKEN }}
           RAINBOW_API_KEY: ${{ secrets.RAINBOW_API_KEY }}
+          IMS_DATA_USER: ${{ secrets.IMS_DATA_USER }}
+          IMS_DATA_PASS: ${{ secrets.IMS_DATA_PASS }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MPLBACKEND: Agg
           PYTHONUNBUFFERED: "1"
