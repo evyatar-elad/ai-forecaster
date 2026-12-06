@@ -1,0 +1,30 @@
+name: ims-data-diag
+on: workflow_dispatch
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: list the IMS data server (names and sizes only - this log is public)
+        env:
+          U: ${{ secrets.IMS_DATA_USER }}
+          P: ${{ secrets.IMS_DATA_PASS }}
+        run: |
+          python3 - <<'PY'
+          import os, re, requests
+          base = "https://data.israel-meteo-service.org/ims/"
+          s = requests.Session(); s.auth = (os.environ["U"], os.environ["P"])
+          print("user set:", bool(os.environ["U"]), "pass set:", bool(os.environ["P"]))
+          try:
+              r = s.get(base, timeout=40)
+          except Exception as e:
+              print("connect failed:", type(e).__name__, str(e)[:200]); raise SystemExit(0)
+          print("root:", r.status_code, r.headers.get("server"), "auth:", r.headers.get("www-authenticate"))
+          if r.status_code != 200:
+              raise SystemExit(0)
+          links = sorted(set(re.findall(r'href="([^"?#]+)"', r.text)))
+          print("root links:", links[:40])
+          for d in ("IMS_RADAR/", "IMS_RADAR_RAW/", "COMPOSITE_RADAR/", "INCA/", "MANUALS/"):
+              x = s.get(base + d, timeout=40)
+              names = re.findall(r'href="([^"?#]+)"', x.text)
+              print(f"\n{d} -> {x.status_code}, {len(names)} links; last:", names[-6:])
+          PY
