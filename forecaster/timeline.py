@@ -467,10 +467,15 @@ def summary(hours, rad, now):
         way = on_the_way(rad, now) if rad and not stale else ""
         if way and (wet is None or wet["src"] != "radar"):
             out["head"] = f"כנראה בלי גשם, אבל גשם שבדרך יכול להגיע {way}"
-    # forecast line: what the forecaster says after the radar part
+    # forecast line: what the forecaster says after the radar part - also only today/tonight
     if fc_rows:
+        hz_end, hz_txt = _horizon(now)
+        cont = "כל הלילה" if hz_txt == "הלילה" else "עד סוף היום"
         wet_end = (radar_rows[-1]["show"] != "none") if radar_rows else (fc_rows[0]["show"] != "none")
+        out["fc"] = f"🤖 תחזית: גשם לסירוגין {cont}" if wet_end else f"🤖 תחזית: בלי גשם {hz_txt}"
         for i, h in enumerate(fc_rows):
+            if h["t"] >= hz_end:
+                break
             if not wet_end and h["show"] != "none":
                 ch = h["chance"] or 0
                 for x in fc_rows[i + 1:i + 6]:        # the same rain continuing (contiguous only)
@@ -485,13 +490,11 @@ def summary(hours, rad, now):
                              f"{chance_text(ch)}{seen}")
                 break
             if wet_end and h["show"] == "none":
-                fade = _fades(fc_rows, now)
-                if fade and fade["t"] < h["t"]:
-                    out["fc"] = (f"🤖 תחזית: גשם לסירוגין עד בערך {_at(fade['t'], now)}, "
-                                 f"אחר כך רק אולי, עם הפסקות")
-                else:
-                    out["fc"] = f"🤖 תחזית: הגשם צפוי להיגמר בערך {_at(h['t'], now)}"
+                out["fc"] = f"🤖 תחזית: הגשם צפוי להיגמר בערך {_at(h['t'], now)}"
                 break
-        else:
-            out["fc"] = "🤖 תחזית: בלי גשם ב-36 השעות הקרובות" if not wet_end else ""
+        if wet_end and out["fc"].endswith(cont):
+            fade = _fades(fc_rows, now)
+            if fade and fade["t"] < hz_end:
+                out["fc"] = (f"🤖 תחזית: גשם לסירוגין עד בערך {_at(fade['t'], now)}, "
+                             f"אחר כך רק אולי, עם הפסקות")
     return out
