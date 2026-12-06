@@ -9,10 +9,12 @@ jobs:
           U: ${{ secrets.IMS_DATA_USER }}
           P: ${{ secrets.IMS_DATA_PASS }}
         run: |
+          pip install -q requests-ntlm
           python3 - <<'PY'
           import os, re, requests
+          from requests_ntlm import HttpNtlmAuth
           base = "https://data.israel-meteo-service.org/ims/"
-          s = requests.Session(); s.auth = (os.environ["U"], os.environ["P"])
+          s = requests.Session(); s.auth = HttpNtlmAuth(os.environ["U"], os.environ["P"])
           print("user set:", bool(os.environ["U"]), "pass set:", bool(os.environ["P"]))
           try:
               r = s.get(base, timeout=40)
