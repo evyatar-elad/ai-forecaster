@@ -1,0 +1,467 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="favicon-48.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#2a7fc8"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="&rlm;חזאי AI"><title>&rlm;חזאי AI של אביתר</title><style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#16202b;--mute:#5f6b78;--line:#e4e8ee;--dry:#e9edf2;
+--r1:#cfe5ff;--r2:#8fc3ff;--r3:#4a97ef;--r4:#1d5fc4;--r5:#0f3a80;--ok:#1f9d55;--okbg:#e3f6ea;--no:#c2410c;--nobg:#fdecdf;
+--acc:#1d5fc4;--hero1:#e8f1ff;--hero2:#f7faff;--warn:#fff6e0;--bad:#ffe6e3;--shadow:0 1px 2px rgba(16,24,40,.06),0 2px 8px rgba(16,24,40,.05)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f141a;--card:#18202a;--ink:#e9eef4;--mute:#9aa7b4;--line:#28323e;--dry:#25303c;
+--r1:#29425f;--r2:#2f6fb5;--r3:#4b95ea;--r4:#8cc0ff;--r5:#cfe5ff;--ok:#4ade80;--okbg:#173524;--no:#fb923c;--nobg:#3a2418;--acc:#7fb5ff;--hero1:#16263a;--hero2:#18202a;--warn:#3a3018;--bad:#3d1f1d;--shadow:none}}
+:root[data-theme="dark"]{--bg:#0f141a;--card:#18202a;--ink:#e9eef4;--mute:#9aa7b4;--line:#28323e;--dry:#25303c;
+--r1:#29425f;--r2:#2f6fb5;--r3:#4b95ea;--r4:#8cc0ff;--r5:#cfe5ff;--ok:#4ade80;--okbg:#173524;--no:#fb923c;--nobg:#3a2418;--acc:#7fb5ff;--hero1:#16263a;--hero2:#18202a;--warn:#3a3018;--bad:#3d1f1d;--shadow:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Heebo",system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:12px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:6px 2px 10px}
+h1{font-size:1.35rem;margin:0;font-weight:800}
+h2{font-size:1.05rem;margin:0 0 10px;font-weight:700}
+.mute{color:var(--mute);font-size:.85rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;box-shadow:var(--shadow)}
+.hero{background:linear-gradient(160deg,var(--hero1),var(--hero2))}
+.place{font-size:.9rem;color:var(--mute);font-weight:600}
+.big{display:flex;align-items:center;gap:14px;margin:8px 0 4px}
+.big .ic{font-size:3rem;line-height:1}
+.big .tx{font-size:1.3rem;font-weight:700;line-height:1.35}
+.sub{margin:4px 0 0;color:var(--ink)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font-weight:600;font-size:.95rem;margin-top:10px}
+.pill.ok{background:var(--okbg);color:var(--ok)} .pill.no{background:var(--nobg);color:var(--no)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:100px;margin-top:14px;padding-bottom:2px;border-bottom:1px solid var(--line)}
+.bars div{flex:1;border-radius:4px 4px 0 0;min-height:3px;cursor:pointer}
+.bars .past{opacity:.45}
+.bars .nowmark{flex:0 0 2px;background:var(--ink);height:100%;border-radius:0;opacity:.5}
+.bx{display:flex;justify-content:space-between;font-size:.75rem;color:var(--mute);margin-top:4px}
+.rows{display:flex;flex-direction:column;gap:6px}
+.row{display:grid;grid-template-columns:88px 28px 1fr;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--bg);border-inline-start:6px solid var(--dry)}
+.row .t{font-variant-numeric:tabular-nums;font-weight:600;direction:ltr;text-align:right}
+.row .i{font-size:1.3rem;text-align:center}
+.row .n{font-size:.85rem;color:var(--mute)}
+.chance{display:inline-block;font-size:.78rem;font-weight:700;border-radius:999px;padding:1px 8px;background:var(--card);white-space:nowrap;margin-inline-start:6px;color:var(--acc)}
+.dayh{font-weight:700;margin:12px 2px 6px;color:var(--mute);font-size:.9rem}
+.lead{font-size:1.02rem;margin:0 0 10px}
+.ride{display:flex;height:26px;border-radius:8px;overflow:hidden;margin:6px 0 2px}
+.ride div{height:100%}
+.rx{display:flex;justify-content:space-between;font-size:.72rem;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:600}
+.chip b{font-size:1.4rem}
+.rel{display:flex;align-items:center;gap:10px}
+.dots{font-size:1.2rem;letter-spacing:2px;color:var(--acc)}
+.hours{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.h{flex:0 0 58px;text-align:center;background:var(--bg);border-radius:12px;padding:8px 4px;scroll-snap-align:start;cursor:pointer}
+.h .hh{font-size:.8rem;color:var(--mute)} .h .hi{font-size:1.4rem;margin:2px 0} .h .ht{font-weight:700}
+.h .hp{font-size:.75rem;color:var(--acc);font-weight:700;min-height:1em}
+.days{display:flex;flex-direction:column}
+.d{display:grid;grid-template-columns:62px 28px minmax(0,1fr) 34px 38px 56px 38px;align-items:center;gap:6px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92rem;cursor:pointer}
+.d:last-child{border-bottom:0}
+.d .dn{font-weight:700} .d .dn small{display:block;color:var(--mute);font-weight:400}
+.d .di{font-size:1.3rem;text-align:center} .d .dt{color:var(--mute);font-size:.85rem}
+.d .dp{color:var(--acc);font-weight:700;font-size:.8rem;text-align:center}
+.d .lo,.d .hi2{font-variant-numeric:tabular-nums;text-align:center}
+.d .lo{color:var(--mute)}
+.track{height:6px;border-radius:3px;background:var(--dry);position:relative}
+.track span{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(270deg,#5aa7f0,#f6b23c)}
+details.card>summary{list-style:none;cursor:pointer;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"▾";color:var(--mute);transition:transform .2s}
+details.card[open]>summary::after{transform:rotate(180deg)}
+details.card[open]>summary{margin-bottom:10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.78rem;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-inline-end:4px}
+img{max-width:100%;height:auto;border-radius:10px}
+#map{height:360px;border-radius:12px}
+.mapbar{display:flex;align-items:center;gap:10px;margin:8px 0}
+.mapbar button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;cursor:pointer}
+#stale{display:none;background:var(--bad);border:1px solid #d33;padding:10px 12px;border-radius:12px}
+.sc{width:100%;border-collapse:collapse;font-size:.88rem}.sc th,.sc td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:center;vertical-align:top}.sc th:first-child{text-align:start}
+.mtable{display:flex;flex-direction:column;gap:4px;font-size:.88rem}
+.mrow{display:grid;grid-template-columns:110px 1fr 60px;gap:8px;align-items:center}
+.mrow .md{letter-spacing:1px;direction:ltr;text-align:right}
+.place2{padding:10px 0;border-bottom:1px solid var(--line)} .place2:last-child{border-bottom:0}
+#tip{position:fixed;z-index:9;max-width:260px;background:var(--ink);color:var(--bg);font-size:.85rem;padding:8px 10px;border-radius:10px;display:none;pointer-events:none}
+ul{margin:6px 0;padding-inline-start:20px}
+.topbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap}
+.vsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-inline-end:auto}
+.vsw button{border:0;background:var(--card);color:var(--ink);padding:5px 12px;font:inherit;cursor:pointer}
+.vsw button.on{background:var(--ink);color:var(--card);font-weight:600}
+body.trip-on .layout,body.trip-on .row2,body.trip-on .more{display:none}
+#tripBox .tp{border-top:1px solid var(--line);padding:8px 0}#tripBox .tp:first-of-type{border-top:0}
+#tripBox .tp.side{opacity:.92}#tripBox .tp p{margin:4px 0}#tripBox details.tday>summary{font-weight:700;cursor:pointer}
+.tb{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;cursor:pointer}
+.pri{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 32px)}
+dialog::backdrop{background:transparent}
+dialog[open]{position:fixed;inset:0;margin:auto;z-index:1000;max-height:88vh;overflow:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.35),0 10px 40px rgba(0,0,0,.3)}
+.dlg input,.dlg select,.dlg textarea{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
+.dlg input[type=checkbox]{width:auto}
+.ans{white-space:pre-wrap;background:var(--bg);border-radius:12px;padding:10px;min-height:1em}
+.layout .col>.card:first-child{margin-top:0}
+.more{display:grid;grid-template-columns:1fr;gap:0}
+.ahead{margin-top:2px}
+@media (min-width:1000px){.layout{display:grid;grid-template-columns:minmax(360px,1fr) 2fr;gap:14px;align-items:start}
+ .row2{display:grid;grid-template-columns:1fr 1.5fr;gap:14px;align-items:start}.row2 .card{margin:0 0 14px}.row2 .ask{grid-column:1/-1}
+ .layout .col>.card{margin:0 0 14px}.more{grid-template-columns:1fr 1fr;column-gap:14px}.more #radar{grid-column:1/-1}}
+@media (max-width:999px){.layout,.row2{display:flex;flex-direction:column}.layout .col{display:contents}
+ .layout .card{margin:12px 0 0}.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6}.o7{order:7}}
+.tempbig{display:flex;align-items:center;gap:12px;margin:6px 0 2px}
+.tempbig .deg{font-size:3.6rem;font-weight:800;line-height:1;letter-spacing:-1px}
+.tempbig .ic{font-size:2.8rem;line-height:1}
+.tempbig .fl{font-size:.92rem;color:var(--mute);line-height:1.4}
+.say{font-size:1.2rem;font-weight:700;line-height:1.4;margin:10px 0 2px}
+.barsw{position:relative}
+.guide{position:absolute;inset-inline:0;border-top:1px dashed var(--line);pointer-events:none}
+.guide span{position:absolute;inset-inline-end:0;top:-9px;font-size:.65rem;color:var(--mute);background:var(--hero2);padding:0 3px}
+.hrow .tp small{display:block;font-size:.7rem}
+.dhead{display:grid;grid-template-columns:62px 28px minmax(0,1fr) 34px 38px 56px 38px;gap:6px;font-size:.72rem;color:var(--mute);padding-bottom:4px;border-bottom:1px solid var(--line)}
+.d .lo small,.d .hi2 small{display:block;font-size:.65rem;color:var(--mute);font-weight:400}
+.d .hi2{font-weight:800;font-size:1.05rem}
+.mapbar input{flex:1}
+.src-line{margin:3px 0 0;font-size:.9rem;color:var(--ink)}
+.hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px}
+@media (max-width:999px){.hcards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.hc{flex:0 0 128px;scroll-snap-align:start}}
+.hc{background:var(--bg);border-radius:12px;border-top:4px solid var(--dry);padding:8px 6px;text-align:center}
+.ri{width:1.25em;height:1.25em;vertical-align:-.2em}
+.hc .hh{font-size:.8rem;color:var(--mute);font-weight:600;direction:ltr}.hc .hi{font-size:1.6rem;line-height:1.3}
+.hc .ht{font-weight:800;font-size:1.1rem}.hc .ht small{display:block;font-size:.7rem;color:var(--mute);font-weight:400}
+.hc .hw{font-size:.85rem;margin:2px 0}.hc .n{display:block;color:var(--mute);font-size:.72rem}
+.cp{display:block;border-radius:10px;padding:3px 6px;margin-top:4px;font-size:.75rem;line-height:1.3}
+.cp b{font-size:.85rem}.cp .act{display:block;font-weight:600}
+.cp.cp-hi{background:var(--nobg);color:var(--no)}.cp.cp-mid{background:var(--hero1);color:var(--acc)}.cp.cp-lo{background:var(--okbg);color:var(--ok)}
+.row .cp,.hrow .cp{display:inline-block;margin:2px 0 0}
+.dayrows{display:flex;flex-direction:column;gap:6px}
+.dayrow{display:grid;grid-template-columns:62px 40px 1fr 78px;align-items:center;gap:8px;background:var(--bg);border-radius:12px;padding:8px 10px}
+.dayrow .dn{font-weight:700}.dayrow .dn small{display:block;color:var(--mute);font-weight:400;font-size:.75rem}
+.dayrow .di{font-size:1.6rem;text-align:center}.dayrow .dt{font-size:.92rem;line-height:1.35}
+.dayrow .dp{display:inline-block;margin-inline-start:6px;color:var(--acc);font-weight:700;font-size:.82rem}
+.dtemp{display:flex;flex-direction:column;align-items:flex-end;font-weight:700}.dtemp .dmin{color:var(--mute);font-weight:600}
+.dtemp small{font-size:.68rem;margin-inline-start:3px;color:var(--mute);font-weight:400}
+.cubes{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px}
+.cube{background:var(--bg);border-radius:14px;padding:10px 6px;text-align:center}
+.cube .dn{font-weight:700}.cube .dn small{display:block;color:var(--mute);font-weight:400;font-size:.75rem}
+.cube .di{font-size:1.8rem;line-height:1.4}.cube .dmax{font-size:1.35rem;font-weight:800}
+.cube .dmin{color:var(--mute)}.cube small{font-size:.7rem;margin-inline-start:3px;color:var(--mute);font-weight:400}
+.cube .dp{color:var(--acc);font-weight:700;font-size:.8rem;margin-top:2px}.cube .dt{font-size:.78rem;color:var(--mute);min-height:2.2em}
+.far{color:var(--mute)}
+.maplegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.78rem;color:var(--mute);margin:6px 0}
+.maplegend i{display:inline-block;width:14px;height:10px;border-radius:2px;vertical-align:-1px;margin-inline-end:4px}
+
+.now{font-size:.85rem;color:var(--mute)}
+.gauge{margin:6px 0 0;font-size:.9rem}
+.next{margin:6px 0 0;font-weight:600}
+.hero .chips{margin-top:12px}.hero .chip{padding:5px 10px;font-size:.88rem}.hero .chip b{font-size:1.15rem}
+.hrow{display:grid;grid-template-columns:84px 28px 1fr 46px;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border-inline-start:5px solid var(--dry);background:var(--bg);margin-bottom:4px;cursor:pointer}
+.hrow .t{font-variant-numeric:tabular-nums;font-weight:700;font-size:.9rem;white-space:nowrap}
+.hrow .i{font-size:1.2rem;text-align:center}
+.hrow .n{display:block;font-size:.8rem;color:var(--mute)}
+.hrow .c{font-weight:700;color:var(--acc);white-space:nowrap}
+.hrow .tp{text-align:left;font-variant-numeric:tabular-nums;color:var(--mute)}
+.sh{font-size:1rem;margin:14px 0 6px}#sMap{height:220px;border-radius:12px;margin:6px 0}
+.smsg{font-weight:600}.res button{display:block;width:100%;text-align:start;margin:3px 0}
+.au{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;font-size:.88rem}.au button{margin:4px 4px 0 0}
+.logo{width:1.5em;height:1.5em;vertical-align:-.35em;margin-inline-end:.3em;border-radius:50%}
+.tagline{margin:-4px 2px 12px;font-size:.95rem;color:var(--mute)}.tl1{margin:0 0 6px;font-size:.95rem}
+.tl2{display:flex;flex-wrap:wrap;gap:6px}.tl2 span{font-size:.8rem;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.src{font-size:.7rem;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-inline-start:4px}
+.expired{opacity:.55}
+</style></head><body><main><div id="stale">⚠️ הדף לא התעדכן כבר כמה שעות - ייתכן שיש תקלה בבוט.</div><div class="topbar"><span class="vsw"><button type="button" data-v="tlv">תל אביב</button><button type="button" data-v="jlm">ירושלים</button><button type="button" data-v="mine" class=on id=vMine>🏠 הבית שלי</button><button type="button" data-v="trip" id="vTrip" hidden>✈️ טיול</button></span><span id="hello" class="mute"></span>
+<button type="button" class="tb" id="chatBtn">💬 לשאול את החזאי</button>
+<button type="button" class="tb" id="setBtn">⚙️ הגדרות</button></div>
+<script>try{if(localStorage.getItem('fc_mypage'))document.getElementById('vMine').hidden=false}catch(e){}</script>
+<div id="tripBox" hidden></div>
+<dialog id="setDlg"><form method="dialog" class="dlg">
+ <h2>⚙️ הגדרות</h2>
+ <div id="setNo"><p>כדי שהאתר יכיר אותך ויפתח על הבית שלך:</p>
+ <p><button type="button" id="gIn" class="pri">כניסה עם Google</button></p>
+ <p class="mute">אפשר גם דרך הבוט בטלגרם: לשלוח לו <b>/site</b> ולפתוח את הקישור שהוא שולח.</p></div>
+ <div id="setWait" hidden><p>⏳ הבקשה שלך נשלחה לאביתר. אחרי שיאשר, הבית שלך יופיע כאן.</p></div>
+ <div id="setYes" hidden><div id="homeSec">
+  <h3 class="sh">🏠 הבית שלך</h3>
+  <p class="mute" style="margin:0 0 6px">החזאי עובד רק בגוש דן ובירושלים.</p>
+  <label>כתובת: רחוב, מספר ועיר<br><input id="sAddr" maxlength="80" placeholder="למשל: הרצל 10, תל אביב"></label>
+  <p><button type="button" id="sFind">🔎 למצוא במפה</button> <button type="button" id="sGeo">📍 המיקום שלי עכשיו</button></p>
+  <div id="sRes"></div>
+  <div id="sMap" hidden></div>
+  <p id="sPin" class="mute" hidden>בדקו שהסיכה על הבית. אם לא - גררו אותה למקום הנכון. נשמר בדיוק של כקילומטר (מספיק למכ"ם, וגם לא חושף כתובת).</p></div>
+  <h3 class="sh">🔔 התראות</h3>
+  <p><label><input type="checkbox" id="sAlerts"> התראות גשם לבית בטלגרם</label></p>
+  <p id="tgRow"><button type="button" id="sTg" class="tb">📲 לחבר את הטלגרם (תחזית בוקר והתראות)</button></p>
+  <p id="sMsg" class="smsg"></p>
+  <button type="button" id="sSave" class="pri">לשמור</button>
+  <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
+  <div id="adm" hidden><h3 class="sh">💬 מכסת שאלות חופשיות (רק אצלך)</h3>
+  <p><label>תקרה חודשית לכל המשתמשים יחד ($) <input id="cUsd" type="number" min="0" max="500" step="1" style="width:5em"></label>
+   <button type="button" id="cSave" class="tb">לשמור תקרה</button> <span id="cMsg" class="mute"></span></p>
+  <p class="mute" id="cSpent"></p>
+  <p class="mute">את מספר השאלות ביום קובעים לכל משתמש בנפרד, ליד השם שלו (ברירת מחדל 3).</p>
+  <h3 class="sh">✈️ טיול (רק אצלך, לא נשמר בשום קובץ ציבורי)</h3>
+  <p class="mute">שורה לכל עיר: תאריך או טווח, שם באנגלית ובסוגריים בעברית. אחרי "|" טיולי יום (אפשריים בכל ימי הטווח).
+   לדוגמה: <span dir="ltr">12/12-15/12 Nuremberg (נירנברג) | Bamberg (במברג)</span></p>
+  <textarea id="tPlan" rows="5" dir="ltr" style="width:100%"></textarea>
+  <p><button type="button" id="tSave" class="tb">לשמור טיול</button> <span id="tMsg" class="mute"></span></p>
+  <h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
+ </div>
+ <p><button class="tb">סגירה</button></p></form></dialog>
+<dialog id="chatDlg"><form method="dialog" class="dlg">
+ <h2>💬 לשאול את החזאי</h2>
+ <div id="chatNo"><p>הצ'ט פתוח למי שנכנס (⚙️ הגדרות - כניסה עם Google) ואושר.</p></div>
+ <div id="chatYes" hidden>
+  <textarea id="q" rows="3" placeholder="למשל: אני יוצא בעוד חצי שעה לגבעתיים, אירטב?"></textarea>
+  <p><button type="button" id="ask" class="pri">לשאול</button> <span id="qLeft" class="mute"></span></p>
+  <div id="ans" class="ans"></div>
+ </div>
+ <p><button class="tb">סגירה</button></p></form></dialog><div id="notMine" class="card" hidden>📍 תחזית כללית לירושלים (קטמון הישנה). <span id="notMineWhy">לתחזית מדויקת לבית שלך, התראות בטלגרם ושאלות חופשיות - <a href="#" id="joinA">להרשמה</a>.</span></div><script>function fcMe(){try{var ok=localStorage.getItem('fc_token');for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token$/.test(localStorage.key(i)))ok=1;return ok?JSON.parse(localStorage.getItem('fc_me')||'null'):null}catch(e){return null}}var m0=fcMe();if(m0&&m0.status=='ok'){document.getElementById('hello').textContent='שלום '+(m0.name||'');if(m0.owner||m0.page){document.getElementById('notMine').hidden=true;document.getElementById('vMine').hidden=false}}</script><header><h1><img src="logo-64.png" alt="" class="logo">חזאי AI של אביתר</h1><span class="mute" id="age" data-gen="1796579142">עודכן 19:45</span></header><p class="tagline">סורק את המכ"ם בזמן אמת, מצליב 7 מודלים עולמיים ומשתפר באמצעות השוואת תוצאות האמת</p><div id="inst" class="card" hidden><span id="instTxt"></span> <button type="button" id="instGo" class="tb" hidden>📲 להתקין</button> <button type="button" id="instNo" class="tb">לא עכשיו</button></div><div class="layout"><div class="col"><section class="card hero o1"><div class="place">📍 <span id="placeName">הבית שלי</span> · היום · א' 6/12 · <span id="clock">19:45</span></div><div class="tempbig"><span class="deg">15°</span><span class="ic">☁️</span><span class="fl">מרגיש 13°<br>💨 רוח חזקה, מורגשת ברכיבה<br>בהמשך היום 15-16°<br>כמו אתמול בשעה הזו</span></div><p class="say" id="nowHead" data-exp="0">יש גשם ממש קרוב (עד 3 ק&quot;מ) - ייתכן שיורד גם אצלך</p><p class="src-line" id="nowRadar">📡 מכ&quot;ם (עד 22:00): 20:30-20:40 טפטוף. ⚠️ יש גשם חזק בסביבה - יכול להתחזק או להגיע מהר מהצפוי</p><p class="src-line" id="nowFc">🤖 תחזית: גשם קל עם הפסקות מ-22:00, סיכוי גבוה (65%) · המכ&quot;ם כבר רואה גשם בדרך</p><span class="pill no">🚌 עכשיו עדיף אוטובוס</span><div class="dayh">📡 השעתיים הקרובות לפי המכ"ם</div><div class="barsw"><div class="bars"><div style="height:3px;background:var(--line)" title="19:50: יבש"></div><div style="height:3px;background:var(--line)" title="20:00: יבש"></div><div style="height:3px;background:var(--line)" title="20:10: יבש"></div><div style="height:3px;background:var(--line)" title="20:20: יבש"></div><div style="height:26px;background:var(--r1)" title="20:30: טפטוף - בקושי מרטיב"></div><div style="height:3px;background:var(--line)" title="20:40: יבש"></div><div style="height:3px;background:var(--line)" title="20:50: יבש"></div><div style="height:3px;background:var(--line)" title="21:00: יבש"></div><div style="height:3px;background:var(--line)" title="21:10: יבש"></div><div style="height:3px;background:var(--line)" title="21:20: יבש"></div><div style="height:3px;background:var(--line)" title="21:30: יבש"></div><div style="height:3px;background:var(--line)" title="21:40: יבש"></div></div><div class="guide" style="bottom:44px"><span>גשם קל</span></div><div class="guide" style="bottom:62px"><span>גשם בינוני</span></div><div class="guide" style="bottom:80px"><span>גשם חזק</span></div></div><div class="bx"><span>עכשיו</span><span>20:20</span><span>20:50</span><span>21:20</span><span>21:40</span></div><p class="src-line">👕 מה ללבוש עד חצות</p><div class="chips"><span class="chip"><b>👕</b>חולצה קצרה</span><span class="chip"><b>👚</b>סווטשירט</span><span class="chip"><b>🧥</b>מעיל גשם</span><span class="chip"><b>🥾</b>נעלי גשם</span><span class="chip"><b>☂️</b>מטריה</span></div><p class="sub">💡 רוח חזקה - מעיל גשם עדיף על מטריה</p><p class="sub">☁️ מחר כמעט בלי שמש. 🧺 כביסה מחר: לא לתלות בחוץ, צפוי גשם</p></section></div><div class="col wide"><section class="card o2 today-hours"><h2>🕐 היום, שעה אחרי שעה</h2><p class="lead">גשם קל עם הפסקות כל הערב, לפעמים גשם בינוני קצר. רוח חזקה.</p><div class="hcards"><div class="hc" style="border-top-color:var(--dry)" title="19:50-20:30: יבש, רוח עד 40 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">19:50-20:30 <span class="src">📡</span></div><div class="hi">☁️</div><div class="ht">15°<small>מרגיש 13°</small></div><div class="hw">יבש</div><small class="n">אולי טפטוף כבר מ-20:10</small></div><div class="hc" style="border-top-color:var(--r1)" title="20:30-20:40: טפטוף, רוח עד 40 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">20:30-20:40 <span class="src">📡</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#b8c2d0"/><circle cx="12" cy="25" r="1.6" fill="#2a7fc8"/><circle cx="20" cy="25" r="1.6" fill="#2a7fc8"/></svg></div><div class="ht">15°<small>מרגיש 12°</small></div><div class="hw">טפטוף</div></div><div class="hc" style="border-top-color:var(--dry)" title="20:40-22:00: יבש, רוח עד 40 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">20:40-22:00 <span class="src">📡</span></div><div class="hi">☁️</div><div class="ht">15°<small>מרגיש 12°</small></div><div class="hw">יבש</div></div><div class="hc" style="border-top-color:var(--r2)" title="22:00: גשם קל עם הפסקות, רוח עד 38 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">22:00 <span class="src">🤖</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></div><div class="ht">16°<small>מרגיש 13°</small></div><div class="hw">גשם קל עם הפסקות</div><span class="cp cp-hi"><b>65%</b> סיכוי גבוה<span class="act">לא לרכוב, מטריה</span></span></div><div class="hc" style="border-top-color:var(--r2)" title="23:00: גשם קל עם הפסקות, רוח עד 40 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">23:00 <span class="src">🤖</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></div><div class="ht">16°<small>מרגיש 13°</small></div><div class="hw">גשם קל עם הפסקות</div><span class="cp cp-hi"><b>60%</b> סיכוי גבוה<span class="act">לא לרכוב, מטריה</span></span></div><div class="hc" style="border-top-color:var(--r2)" title="00:00: גשם קל עם הפסקות, רוח עד 42 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">00:00 <span class="src">🤖</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></div><div class="ht">16°<small>מרגיש 13°</small></div><div class="hw">גשם קל עם הפסקות</div><span class="cp cp-mid"><b>55%</b> סיכוי בינוני<span class="act">מטריה בתיק</span></span></div><div class="hc" style="border-top-color:var(--r2)" title="01:00: גשם קל עם הפסקות, רוח עד 43 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">01:00 <span class="src">🤖</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></div><div class="ht">16°<small>מרגיש 12°</small></div><div class="hw">גשם קל עם הפסקות</div><span class="cp cp-mid"><b>55%</b> סיכוי בינוני<span class="act">מטריה בתיק</span></span></div><div class="hc" style="border-top-color:var(--r2)" title="02:00: גשם קל עם הפסקות, רוח עד 45 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">02:00 <span class="src">🤖</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></div><div class="ht">16°<small>מרגיש 12°</small></div><div class="hw">גשם קל עם הפסקות</div><span class="cp cp-mid"><b>45%</b> סיכוי בינוני<span class="act">מטריה בתיק</span></span></div><div class="hc" style="border-top-color:var(--r2)" title="03:00: גשם קל עם הפסקות, רוח עד 48 קמ&quot;ש (רוח חזקה, מורגשת ברכיבה)"><div class="hh">03:00 <span class="src">🤖</span></div><div class="hi"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></div><div class="ht">16°<small>מרגיש 12°</small></div><div class="hw">גשם קל עם הפסקות</div><span class="cp cp-mid"><b>45%</b> סיכוי בינוני<span class="act">מטריה בתיק</span></span></div></div><p class="mute" style="margin:8px 0">📡 = לפי המכ"ם (השעתיים הקרובות) · 🤖 = לפי החזאי. האחוז = הסיכוי שיירד גשם באותה שעה, ומה כדאי לעשות.</p><div class="dayh">🚲 מתי לרכוב היום</div><div class="ride"><div style="width:21.06%;background:var(--ok);opacity:.85" title="🚲 אפשר לרכוב 19:50-20:30"></div><div style="width:5.26%;background:var(--no);opacity:.85" title="🚌 עדיף אוטובוס 20:30-20:40"></div><div style="width:42.09%;background:var(--ok);opacity:.85" title="🚲 אפשר לרכוב 20:40-22:00"></div><div style="width:31.59%;background:var(--no);opacity:.85" title="🚌 עדיף אוטובוס 22:00-23:00"></div></div><div class="rx"><span>עכשיו</span><span>23:00</span></div><p class="mute" style="margin:4px 0 0">🚲 לרכוב: <span dir="ltr">19:50-20:30</span>, <span dir="ltr">20:40-22:00</span><br>🚌 אוטובוס: <span dir="ltr">20:30-20:40</span>, <span dir="ltr">22:00-23:00</span></p><div class="rel"><span class="dots">●●○</span><span><b>כמה בטוחה התחזית להיום: בינונית</b> - גשם הערב בטוח, מתי בדיוק יהיו הפסקות פחות ברור</span></div><details style="margin-top:8px"><summary class="mute">מה אומרות תוכנות החיזוי השונות</summary><p class="mute">כל עיגול = תוכנת חיזוי אחרת (ECMWF, ECMWF-AI, ICON, GFS, UKMO, ARPEGE, JMA). ● = צופה גשם במרכז ת"א באותן 3 שעות. הרבה עיגולים מלאים = כולם מסכימים שיירד גשם.</p><div class="mtable"><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, ICON, GFS, UKMO, ARPEGE, JMA"><span>א' 19:00-22:00</span><span class="md">●●●●●●●</span><span class="mute">7 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, ICON, GFS, UKMO, ARPEGE, JMA"><span>א' 22:00-01:00</span><span class="md">●●●●●●●</span><span class="mute">7 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, GFS, ARPEGE, JMA"><span>ב' 01:00-04:00</span><span class="md">●●○●○●●</span><span class="mute">5 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, GFS"><span>ב' 04:00-07:00</span><span class="md">●●○●○○○</span><span class="mute">3 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, GFS"><span>ב' 07:00-10:00</span><span class="md">●●○●○○○</span><span class="mute">3 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, GFS"><span>ב' 10:00-13:00</span><span class="md">●●○●○○○</span><span class="mute">3 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF-AI"><span>ב' 13:00-16:00</span><span class="md">○●○○○○○</span><span class="mute">1 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF-AI, GFS, UKMO"><span>ב' 16:00-19:00</span><span class="md">○●○●●○○</span><span class="mute">3 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF-AI, GFS, JMA"><span>ב' 19:00-22:00</span><span class="md">○●○●○○●</span><span class="mute">3 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, ICON, GFS, JMA"><span>ב' 22:00-01:00</span><span class="md">●●●●○○●</span><span class="mute">5 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, ICON, GFS, UKMO, ARPEGE, JMA"><span>ג' 01:00-04:00</span><span class="md">●●●●●●●</span><span class="mute">7 מתוך 7</span></div><div class="mrow" title="צופים גשם: ECMWF, ECMWF-AI, GFS, UKMO, JMA"><span>ג' 04:00-07:00</span><span class="md">●●○●●○●</span><span class="mute">5 מתוך 7</span></div></div></details><div class="legend"><span><i style="background:var(--r1)"></i>טפטוף - בקושי מרטיב</span><span><i style="background:var(--r2)"></i>גשם קל - נרטבים לאט, מטריה מספיקה</span><span><i style="background:var(--r3)"></i>גשם בינוני - נרטבים תוך דקות, שלוליות</span><span><i style="background:var(--r4)"></i>גשם חזק - שלוליות גדולות, נעלי גשם</span><span><i style="background:var(--r5)"></i>גשם עז - הצפות בכבישים</span></div></section></div></div><div class="row2"><section class="card o3 tomorrow"><h2>📆 מחר · ב' 7/12</h2><p class="lead">רוב היום הפסקות ועננים, גשם קל קצר מדי פעם. בלילה הגשם חוזר.</p><p class="sub" style="margin-bottom:8px">🌡 15-16° · 💨 רוח חזקה מאוד, רכיבה לא נעימה</p><div class="hrow" style="grid-template-columns:96px 28px 1fr 52px;border-inline-start-color:var(--r2)"><span class="t" dir="ltr" style="text-align:right">00:00-15:00</span><span class="i"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></span><span>גשם קל עם הפסקות<span class="n"><span class="cp cp-mid"><b>55%</b> סיכוי בינוני<span class="act">מטריה בתיק</span></span> · רוח חזקה</span></span><span class="tp">16°</span></div><div class="hrow" style="grid-template-columns:96px 28px 1fr 52px;border-inline-start-color:var(--dry)"><span class="t" dir="ltr" style="text-align:right">15:00-16:00</span><span class="i">☀️</span><span>כנראה יבש<span class="n">הפסקה טובה יותר לרכיבה</span></span><span class="tp">16°</span></div><div class="hrow" style="grid-template-columns:96px 28px 1fr 52px;border-inline-start-color:var(--r2)"><span class="t" dir="ltr" style="text-align:right">16:00-17:00</span><span class="i"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></span><span>גשם קל עם הפסקות<span class="n"><span class="cp cp-mid"><b>30%</b> סיכוי נמוך<span class="act">מטריה בתיק</span></span></span></span><span class="tp">16°</span></div><div class="hrow" style="grid-template-columns:96px 28px 1fr 52px;border-inline-start-color:var(--dry)"><span class="t" dir="ltr" style="text-align:right">17:00-19:00</span><span class="i">☀️</span><span>כנראה יבש</span><span class="tp">15-16°</span></div><div class="hrow" style="grid-template-columns:96px 28px 1fr 52px;border-inline-start-color:var(--r2)"><span class="t" dir="ltr" style="text-align:right">19:00-24:00</span><span class="i"><svg class="ri" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="#a3afc0"/><line x1="13.5" y1="21" x2="11.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/><line x1="21.5" y1="21" x2="19.5" y2="25" stroke="#2a7fc8" stroke-width="2.2" stroke-linecap="round"/></svg></span><span>גשם קל עם הפסקות<span class="n"><span class="cp cp-hi"><b>60%</b> סיכוי גבוה<span class="act">לא לרכוב, מטריה</span></span> · הגשם חוזר</span></span><span class="tp">15°</span></div><div class="dayh">🚲 מתי לרכוב מחר</div><div class="ride"><div style="width:52.94%;background:var(--no);opacity:.85" title="🚌 עדיף אוטובוס 06:00-15:00"></div><div style="width:5.88%;background:var(--ok);opacity:.85" title="🚲 אפשר לרכוב 15:00-16:00"></div><div style="width:5.88%;background:var(--no);opacity:.85" title="🚌 עדיף אוטובוס 16:00-17:00"></div><div style="width:11.76%;background:var(--ok);opacity:.85" title="🚲 אפשר לרכוב 17:00-19:00"></div><div style="width:23.53%;background:var(--no);opacity:.85" title="🚌 עדיף אוטובוס 19:00-23:00"></div></div><div class="rx"><span>06:00</span><span>23:00</span></div><p class="mute" style="margin:4px 0 0">🚲 לרכוב: <span dir="ltr">15:00-16:00</span>, <span dir="ltr">17:00-19:00</span><br>🚌 אוטובוס: <span dir="ltr">06:00-15:00</span>, <span dir="ltr">16:00-17:00</span>, <span dir="ltr">19:00-23:00</span></p><div class="rel" style="margin-top:10px"><span class="dots">●●○</span><span><b>כמה בטוחה התחזית למחר: בינונית</b> - רוב היום יבש יחסית, אבל גשם קצר אפשרי בכל שעה</span></div></section><section class="card o6 ahead-days"><h2>📅 הימים הבאים</h2><div class="dayrows"><div class="dayrow" title="מחר 7/12, כ-6 מ&quot;מ גשם, רוח חזקה מאוד, רכיבה לא נעימה (עד 52 קמ&quot;ש)"><div class="dn">מחר<small>7/12</small></div><div class="di">🌧</div><div class="dt">רוח חזקה, הפסקות ארוכות וגשם קל קצר מדי פעם. בלילה גשם חוזר. <span class="dp">💧 97%</span></div><div class="dtemp"><span class="dmax">16°<small>יום</small></span><span class="dmin">15°<small>לילה</small></span></div></div><div class="dayrow" title="שלישי 8/12, כ-7 מ&quot;מ גשם, רוח חזקה, מורגשת ברכיבה (עד 47 קמ&quot;ש)"><div class="dn">שלישי<small>8/12</small></div><div class="di">🌧</div><div class="dt">גשם קל בלילה ובבוקר, אחר כך מתבהר ומתקרר. <span class="dp">💧 97%</span></div><div class="dtemp"><span class="dmax">15°<small>יום</small></span><span class="dmin">12°<small>לילה</small></span></div></div><div class="dayrow" title="רביעי 9/12, כ-3 מ&quot;מ גשם, רוח ערה (עד 30 קמ&quot;ש)"><div class="dn">רביעי<small>9/12</small></div><div class="di">🌧</div><div class="dt">מעונן וקריר, גשם קל לסירוגין במהלך היום. <span class="dp">💧 97%</span></div><div class="dtemp"><span class="dmax">14°<small>יום</small></span><span class="dmin">10°<small>לילה</small></span></div></div><div class="dayrow" title="חמישי 10/12, כ-8 מ&quot;מ גשם, רוח ערה (עד 28 קמ&quot;ש)"><div class="dn">חמישי <span class="far" title="רחוק - עוד עשוי להשתנות">~</span><small>10/12</small></div><div class="di">🌧</div><div class="dt">גשם קל פה ושם, בעיקר בבוקר, אחר כך הפסקות. <span class="dp">💧 87%</span></div><div class="dtemp"><span class="dmax">16°<small>יום</small></span><span class="dmin">11°<small>לילה</small></span></div></div><div class="dayrow" title="שישי 11/12, רוח ערה (עד 21 קמ&quot;ש)"><div class="dn">שישי <span class="far" title="רחוק - עוד עשוי להשתנות">~</span><small>11/12</small></div><div class="di">⛅️</div><div class="dt">יום נאה, שמש ועננים קלים, בוקר קריר.</div><div class="dtemp"><span class="dmax">18°<small>יום</small></span><span class="dmin">9°<small>לילה</small></span></div></div><div class="dayrow" title="שבת 12/12, רוח חלשה (עד 14 קמ&quot;ש)"><div class="dn">שבת <span class="far" title="רחוק - עוד עשוי להשתנות">~</span><small>12/12</small></div><div class="di">🌤</div><div class="dt">שמש ועננים, יבש ונעים.</div><div class="dtemp"><span class="dmax">18°<small>יום</small></span><span class="dmin">10°<small>לילה</small></span></div></div><div class="dayrow" title="ראשון 13/12, רוח ערה (עד 23 קמ&quot;ש)"><div class="dn">ראשון <span class="far" title="רחוק - עוד עשוי להשתנות">~</span><small>13/12</small></div><div class="di">☀️</div><div class="dt">יום נאה ושמשי, מעט חמים יותר.</div><div class="dtemp"><span class="dmax">19°<small>יום</small></span><span class="dmin">11°<small>לילה</small></span></div></div><div class="dayrow" title="שני 14/12, כ-3 מ&quot;מ גשם, רוח ערה (עד 32 קמ&quot;ש)"><div class="dn">שני <span class="far" title="רחוק - עוד עשוי להשתנות">~</span><small>14/12</small></div><div class="di">☀️</div><div class="dt">שמשי ברובו, סיכוי קטן לגשם בערב. <span class="dp">💧 29%</span></div><div class="dtemp"><span class="dmax">19°<small>יום</small></span><span class="dmin">13°<small>לילה</small></span></div></div><div class="dayrow" title="שלישי 15/12, כ-10 מ&quot;מ גשם, רוח חזקה, מורגשת ברכיבה (עד 42 קמ&quot;ש)"><div class="dn">שלישי <span class="far" title="רחוק - עוד עשוי להשתנות">~</span><small>15/12</small></div><div class="di">🌦</div><div class="dt">אולי גשם ורוח, עדיין לא בטוח. <span class="dp">💧 57%</span></div><div class="dtemp"><span class="dmax">18°<small>יום</small></span><span class="dmin">15°<small>לילה</small></span></div></div></div><p class="mute" style="margin:6px 0 0">💧 = הסיכוי ליום גשום. ~ = יום רחוק, התחזית עוד עשויה להשתנות.</p></section><a class="card o7 ask" style="display:block;text-decoration:none;color:inherit" href="https://t.me/Evyatarhazaibot">💬 <b>יש שאלה?</b> לשאול את החזאי בטלגרם ←</a></div><div class="more"><details class="card" id="radar"><summary>🛰 מפת גשם: שעתיים אחורה, שעתיים קדימה</summary>
+<div class="mapbar"><button id="prev" type="button" aria-label="אחורה">◀</button>
+<button id="play" type="button">▶ נגן</button><button id="next" type="button" aria-label="קדימה">▶</button>
+<button id="nowb" type="button">עכשיו</button><input id="slider" type="range" min="0" max="0" value="0" aria-label="זמן"></div>
+<div id="ftime" style="font-weight:700;margin:2px 0 6px"></div>
+<div class="maplegend"><span><i style="background:#cec087"></i>קלוש (כמעט לא מגיע לקרקע)</span><span><i style="background:#6cd1eb"></i>טפטוף</span><span><i style="background:#0091ca"></i>גשם קל</span><span><i style="background:#006295"></i>גשם בינוני</span><span><i style="background:#ffd200"></i>גשם חזק</span><span><i style="background:#ff8b00"></i>חזק מאוד</span><span><i style="background:#cd0d00"></i>גשם עז</span><span><i style="background:#ff6cff"></i>ברד / סופה</span></div>
+<div id="map"></div>
+<p class="mute">עבר = תמונות מכ"ם אמיתיות. תחזית = הגשם מוזז לפי התנועה שלו (מתעדכן כל 10 דק'). הנקודות = המקומות שלך.</p></details><details class="card"><summary>🗺 המפות שהחזאי מסתכל עליהן</summary><h2 style="margin-top:4px">הגשם עכשיו, ובעוד חצי שעה, שעה ושעתיים</h2><img src="radar.png" alt="מכ&quot;ם ותחזית לשעתיים" loading="lazy"><h2 style="margin-top:14px">מפת מזג האוויר הגדולה (36 שעות)</h2><img src="synoptic.png" alt="מפה סינופטית" loading="lazy"><p class="mute">קווים שחורים = לחץ אוויר, קווים כחולים = אוויר קר בגובה, צבע = טמפרטורה בגובה 1.5 ק"מ. החזאי משתמש בה כדי להבין מה מביא את הגשם.</p><h2 style="margin-top:14px">ההסבר המקצועי של החזאי</h2><p>Upper trough over the E Mediterranean with strong westerly flow (850 hPa ~50 km/h, 500 hPa jet &gt;100 km/h) and SST-T850 of 18-22 K: very unstable post-frontal convective regime with coastal showers, deepening further Monday night as the cold core (Z500 ~554 dam, T850 near 0) passes. Radar shows a broken convective line near the coast moving from 257 deg at ~49 km/h; nowcast gives only light, intermittent rain at central Tel Aviv for the next 2 h, scaled up by the 1.5x gauge bias. For the coast I leaned on the ensemble and ECMWF/ECMWF-AI timing (best hit rates), treating Monday daytime as a showery break regime with low hourly probabilities that model QPF underplays, and Monday night as a renewed wetter period. For Jerusalem I favoured JMA/ECMWF-AI/UKMO (best local skill) over ICON, giving persistent light on-off rain, strong gusts to ~60 km/h and wind chill near 0-4 C.</p></details><details class="card"><summary>📊 כמה צדקנו</summary><p><b>המכ"ם:</b> בשעות הגשם מעל התחנה, המכ"ם הראה 10.7 מ"מ והתחנה מדדה 16.5 מ"מ. כלומר בפועל יורד פי 1.54 ממה שהמכ"ם מראה, והבוט מתקן את העוצמה בהתאם.</p><p class="mute">למה "שווא" גבוה? מד גשם אחד בודק נקודה אחת. כשיש גשם לסירוגין באזור, תוכנות החיזוי "מורחות" אותו על כל העיר, ולכן הן צודקות שיורד גשם בסביבה אבל לא תמיד בדיוק על התחנה.</p><p>מול מד הגשם בתל אביב חוף, 21 הימים האחרונים: 101 שעות נבדקו, ב-40 מהן ירד גשם. "תפס" = כמה משעות הגשם נחזו מראש. "שווא" = כמה מהתחזיות לגשם לא התממשו.</p><div class="mtable"><div class="mrow" style="font-weight:800"><span>החזאי (Claude)</span><span>תפס 93% משעות הגשם</span><span class="mute">שווא 55%</span></div><div class="mrow"><span>כל ההרצות יחד (רוב של 50%+)</span><span>תפס 99% משעות הגשם</span><span class="mute">שווא 60%</span></div><div class="mrow"><span>ECMWF-AI</span><span>תפס 97% משעות הגשם</span><span class="mute">שווא 55%</span></div><div class="mrow"><span>ECMWF</span><span>תפס 96% משעות הגשם</span><span class="mute">שווא 58%</span></div><div class="mrow"><span>JMA</span><span>תפס 88% משעות הגשם</span><span class="mute">שווא 55%</span></div><div class="mrow"><span>UKMO</span><span>תפס 85% משעות הגשם</span><span class="mute">שווא 53%</span></div><div class="mrow"><span>ICON</span><span>תפס 83% משעות הגשם</span><span class="mute">שווא 57%</span></div><div class="mrow"><span>ARPEGE</span><span>תפס 81% משעות הגשם</span><span class="mute">שווא 54%</span></div><div class="mrow"><span>GFS</span><span>תפס 75% משעות הגשם</span><span class="mute">שווא 54%</span></div></div><p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p></details><details id="radars" class="card owneronly" hidden><summary>🧪 השוואת מכ"מים (רק אצלך)</summary><p class="mute">ניסוי של חודש, עד 03/01 (עוד 27 ימים). נבדק מול מדי הגשם בתל אביב חוף ובגבעת רם, כל 10 דקות. "צדק" = אמר גשם ובאמת ירד, "פספס" = ירד והוא לא ראה, "שווא" = אמר גשם ולא ירד. ציון = כמה מתוך כל הפעמים שמישהו מהשניים (המכ"ם או התחנה) אמר "גשם" הם הסכימו. פרקי 10 דקות עם גשם בתחנות עד עכשיו: 170.</p><p>בדיקות של Rainbow עד עכשיו: 575. האחרונה ב-19:35: תל אביב חוף יבש, גבעת רם 0.1 מ"מ/ש'.</p><table class="sc"><tr><th></th><th>עכשיו</th><th>בעוד 30 דק'</th><th>בעוד שעה</th></tr><tr><th>מכ"ם השירות (ראשי)</th><td><b>26%</b><br><span class="mute">צדק 11 · פספס 27 · שווא 4</span></td><td><b>18%</b><br><span class="mute">צדק 8 · פספס 29 · שווא 8</span></td><td><b>10%</b><br><span class="mute">צדק 4 · פספס 30 · שווא 8</span></td></tr><tr><th>RainViewer (גיבוי)</th><td><b>43%</b><br><span class="mute">צדק 76 · פספס 90 · שווא 11</span></td><td><b>31%</b><br><span class="mute">צדק 57 · פספס 105 · שווא 21</span></td><td><b>21%</b><br><span class="mute">צדק 41 · פספס 119 · שווא 34</span></td></tr><tr><th>Rainbow.ai (ניסוי)</th><td><b>13%</b><br><span class="mute">צדק 15 · פספס 94 · שווא 5</span></td><td><b>16%</b><br><span class="mute">צדק 18 · פספס 87 · שווא 9</span></td><td><b>14%</b><br><span class="mute">צדק 17 · פספס 93 · שווא 15</span></td></tr></table><h4>🏠 אצלך בבית (הבדיקות האחרונות)</h4><table class="sc"><tr><th>שעה</th><th>השירות</th><th>RainViewer</th><th>Rainbow</th><th>Rainbow +30</th><th>אתה</th></tr><tr><td>19:20</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>19:04</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>18:49</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>18:33</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>18:17</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>17:56</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>17:36</td><td>גשם קל</td><td>גשם קל</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>17:06</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>16:50</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>16:34</td><td>טפטוף</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>16:18</td><td>יבש</td><td>יבש</td><td>יבש</td><td>יבש</td><td></td></tr><tr><td>16:02</td><td>יבש</td><td>יבש</td><td>טפטוף</td><td>יבש</td><td></td></tr></table><p class="mute">כשיורד אצלך משהו אחר ממה שכתוב, אפשר לכתוב לבוט "יורד גשם חזק" / "יורד קצת" / "יבש" - זה נרשם כאן כאמת.</p><p>כשהשניים לא הסכימו מה קורה עכשיו (56 פעמים): RainViewer צדק 46, Rainbow צדק 10.</p></details><details class="card"><summary>ℹ️ איך זה עובד</summary>
+<ul>
+<li><b>השעתיים הקרובות - מכ"ם:</b> כל 5 דקות הבוט מוריד את תמונות המכ"ם של השעתיים האחרונות, מחשב לאן הגשם זז ובאיזו מהירות, וממשיך את התנועה קדימה. "ייפסק" נקבע רק כשגם ברדיוס של 3 ק"מ אין גשם חצי שעה.</li>
+<li><b>מה קורה בפועל:</b> מדי גשם של השירות המטאורולוגי (בית דגן, ירושלים גבעת רם, תל אביב חוף). הנתונים שלהם מגיעים באיחור של עד שעה, לכן הם משמשים בעיקר ללמידה: כל יום הבוט בודק כמה כל תוכנת חיזוי צדקה מול מה שבאמת ירד, והחזאי מקבל את הציונים. אחרונה: מדידה בתחנת תל אביב חוף (3 ק&quot;מ) ב-19:20: לא ירד גשם</li>
+<li><b>הימים הקרובים - 7 תוכנות חיזוי:</b> ECMWF, ECMWF-AI, ICON, GFS, UKMO, ARPEGE, JMA, ועוד מאות הרצות שלהן עם שינויים קטנים. מהן מחושב הסיכוי לגשם.</li>
+<li><b>החזאי:</b> Claude Opus 5.5 של Anthropic. 4 פעמים ביום (ועוד כשהתחזית משתנה) הוא מקבל את המספרים הגולמיים, את המפות, את המכ"ם ואת המדידות, ומחליט כמו חזאי מה צפוי בכל שעה. הוא לא מקבל תחזיות של אף אתר. הניתוח האחרון: 17:01 (claude-opus-5-5).</li>
+<li><b>מקור אחד:</b> השעתיים הקרובות תמיד לפי המכ"ם, וכל השאר לפי החזאי. הדף, הטלגרם ושעות הרכיבה נבנים מאותה רשימה.</li>
+<li><b>מרכז ת"א:</b> המכ"ם מדויק לנקודה (בערך קילומטר). תוכנות החיזוי רואות את כל תל אביב והסביבה.</li>
+<li><b>עדכון:</b> הדף מתעדכן בערך כל 7 דקות, ונטען מחדש לבד כל 5 דקות כשהוא פתוח.</li>
+</ul></details></div></main>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script>
+(function(){
+ var age=document.getElementById('age'), gen=+age.getAttribute('data-gen');
+ function hm(t){ return new Date(t*1000).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jerusalem'}); }
+ function tickAge(){ var m=Math.round((Date.now()/1000-gen)/60);
+   age.textContent = m<1 ? 'עודכן עכשיו' : 'עודכן לפני '+m+' דק׳';
+   if(m>180) document.getElementById('stale').style.display='block';
+   var c=document.getElementById('clock'); if(c) c.textContent=hm(Date.now()/1000);
+   document.querySelectorAll('[data-exp]').forEach(function(el){ var x=+el.getAttribute('data-exp');
+     if(x && Date.now()/1000>x+300 && !el.dataset.done){ el.dataset.done=1; el.classList.add('expired');
+       el.insertAdjacentHTML('afterend','<p class="mute">⏳ השעה הזו כבר עברה - הדף מתעדכן בדקות הקרובות</p>'); } });
+ }
+ tickAge(); setInterval(tickAge, 30000);
+ var KEY="u57c5ac68cd7f16fb", FN='https://ptjqqkuydysokdeyimbp.supabase.co/functions/v1/web', TOKEN=null, ME=null;
+ try { var m=location.hash.match(/t=([A-Za-z0-9_-]{20,})/);
+   if(m){ localStorage.setItem('fc_token', m[1]); history.replaceState(null,'',location.pathname); }
+   TOKEN=localStorage.getItem('fc_token'); } catch(err) {}
+ var SB=null, JWT=null, BOT="Evyatarhazaibot";
+ try { SB=supabase.createClient('https://ptjqqkuydysokdeyimbp.supabase.co','sb_publishable_agz9-IL5OYv_B7_zYbNg1g_pxTJ4N0m'); } catch(err) {}
+ function api(action, extra){ return fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(Object.assign({token:TOKEN, jwt:JWT, action:action}, extra||{}))}).then(function(r){return r.json()}); }
+ function url(k){ return k=='home' ? 'index.html' : 'place-'+k+'.html'; }
+ function view(){ try{ return localStorage.getItem('fc_view')||''; }catch(err){ return ''; } }
+ // which page to open on the main address: the saved choice, else the person's home
+ // the person's own page, remembered in the browser so "my home" shows at once (owner: index)
+ function myPage(){ if(ME) return ME.status=='ok' ? (ME.owner ? 'home' : (ME.page||'')) : '';
+   try{ return localStorage.getItem('fc_mypage')||''; }catch(err){ return ''; } }
+ function want(){ var v=view(); if(v=='tlv') return 'home'; if(v=='jlm') return 'katamon'; return myPage()||null; }
+ function marks(){ var mp=myPage(), v=view(), cur = KEY=='katamon' ? 'jlm' : KEY.charAt(0)=='u' ? 'mine'
+     : (mp=='home' && v!='tlv') ? 'mine' : 'tlv';
+   document.getElementById('vMine').hidden=!mp;
+   if(TRIP_ON) cur='trip';
+   document.querySelectorAll('.vsw button').forEach(function(b){ b.className = b.getAttribute('data-v')==cur ? 'on' : ''; }); }
+ marks();
+ if(KEY=='home' && !/me=1/.test(location.search)){ var w0=want(); if(w0 && w0!='home') location.replace(url(w0)); }
+ document.querySelectorAll('.vsw button').forEach(function(b){ b.onclick=function(){ var v=b.getAttribute('data-v');
+   try{ localStorage.setItem('fc_view', v); }catch(err){}
+   if(v=='trip'){ showTrip(); return; }
+   if(TRIP_ON){ TRIP_ON=false; document.body.classList.remove('trip-on'); $('tripBox').hidden=true; }
+   var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : myPage() || 'home';
+   if(t!=KEY) location.href=url(t); else marks(); }; });
+ var $=function(i){return document.getElementById(i)};
+ var TRIP_ON=false, TRIP_MAP=null, TRIP_T=null;
+ // the owner's trip: the bot keeps it in the database only; it is fetched here for the signed-in owner
+ function showTrip(){ TRIP_ON=true; document.body.classList.add('trip-on'); $('tripBox').hidden=false; marks();
+   if(!$('tripBox').innerHTML) $('tripBox').innerHTML='<section class="card"><p class="mute">טוען את הטיול...</p></section>';
+   api('trip').then(function(r){ if(!r || r.error){ $('tripBox').innerHTML='<section class="card"><p class="mute">אין טיול פעיל.</p></section>'; return; }
+     $('tripBox').innerHTML=r.html; TRIP_MAP=null; tripMap(); });
+   clearTimeout(TRIP_T); TRIP_T=setTimeout(function(){ if(TRIP_ON) showTrip(); }, 5*60*1000); }
+ function tripMap(){ var el=document.getElementById('tripMap'); if(!el || typeof L=='undefined') return;
+   var m=L.map(el).setView([+el.dataset.lat, +el.dataset.lon], 8); TRIP_MAP=m;
+   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© OpenStreetMap'}).addTo(m);
+   L.circleMarker([+el.dataset.lat, +el.dataset.lon],{radius:6,color:'#c0392b',weight:2}).addTo(m);
+   fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){return r.json()}).then(function(j){
+     var f=j.radar.past[j.radar.past.length-1];
+     L.tileLayer(j.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:.7,maxNativeZoom:7,maxZoom:12}).addTo(m);
+     var d=new Date(f.time*1000); el.insertAdjacentHTML('afterend','<p class="mute">תמונת מכ"ם מ-'+d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+' (שעון ישראל)</p>'); }).catch(function(){}); }
+ function openDlg(d){ try{ if(d.showModal){ d.showModal(); return; } }catch(err){} d.setAttribute('open',''); }
+ document.querySelectorAll('dialog form[method=dialog] button.tb').forEach(function(b){ b.addEventListener('click',function(ev){ var d=b.closest('dialog'); if(d && !d.close){ ev.preventDefault(); d.removeAttribute('open'); } }); });
+ var MAP=null, dotsDone=false;
+ function addDots(){ if(!MAP || dotsDone || !(KEY.charAt(0)=='u' || (KEY=='home' && ME && ME.owner))) return; dotsDone=true;
+   [[32.09, 34.79]].forEach(function(p){L.circleMarker(p,{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(MAP)}); }
+ var AREAS=[{n:'גוש דן',lat:32.07,lon:34.80,km:12},{n:'ירושלים',lat:31.78,lon:35.20,km:9}];
+ function kmTo(a,b,c,d){ var r=Math.PI/180, x=(d-b)*r*Math.cos((a+c)/2*r), y=(c-a)*r; return 6371*Math.sqrt(x*x+y*y); }
+ function areaOf(lat,lon){ for(var i=0;i<AREAS.length;i++) if(kmTo(lat,lon,AREAS[i].lat,AREAS[i].lon)<=AREAS[i].km) return AREAS[i]; return null; }
+ var pin=null, smap=null, marker=null;
+ function msg(t,bad){ $('sMsg').textContent=t; $('sMsg').style.color=bad?'#c0392b':''; }
+ function setPin(lat,lon,zoom){ $('sMap').hidden=false; $('sPin').hidden=false;
+   if(!smap){ smap=L.map('sMap'); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(smap);
+     marker=L.marker([lat,lon],{draggable:true}).addTo(smap);
+     marker.on('dragend',function(){ var p=marker.getLatLng(); pinAt(p.lat,p.lng); }); }
+   marker.setLatLng([lat,lon]); smap.setView([lat,lon],zoom||17); setTimeout(function(){smap.invalidateSize()},50); pinAt(lat,lon); }
+ function pinAt(lat,lon){ var A=areaOf(lat,lon); pin=A?[lat,lon]:null;
+   if(A) msg('✅ בתוך '+A.n+'. אם הסיכה במקום - לשמור.'); else msg('❌ המקום מחוץ לגוש דן ולירושלים. החזאי לא עובד שם.',true); }
+ function showMe(){ var ok=ME && ME.status=='ok'; addDots();
+   $('setNo').hidden=!!ME; $('setWait').hidden=!(ME && !ok); $('setYes').hidden=!ok; $('chatNo').hidden=ok; $('chatYes').hidden=!ok;
+   if(ok) $('tgRow').hidden=!!ME.telegram;
+   document.querySelectorAll('.owneronly').forEach(function(el){ el.hidden=!(ME && ME.owner); });
+   $('vTrip').hidden=!(ME && ME.owner && ME.trip);
+   if(ME && ME.owner && ME.trip && view()=='trip' && !TRIP_ON) showTrip();
+   var pub=(KEY=='home' || KEY=='katamon');
+   $('notMine').hidden=!pub || !!(ME && (ME.owner || (ME.status=='ok' && ME.page)));
+   if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, תקבלו תחזית מדויקת לבית שלכם.'
+       : (ME.has_home ? 'הדף של הבית שלכם נבנה עכשיו ויופיע תוך כ-10 דקות.' : 'לתחזית מדויקת לבית שלכם: ⚙️ הגדרות.');
+   try{ if(ME) localStorage.setItem('fc_mypage', myPage()); }catch(err){}
+   if(ME && ME.page==KEY && KEY.charAt(0)=='u' && $('placeName')) $('placeName').textContent='הבית של '+(ME.name||'')+(ME.addr?' ('+ME.addr+')':'');
+   marks();
+   if(ME){ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
+     $('qLeft').textContent = ME.all_used ? 'השאלות של כל המשתמשים נגמרו לחודש הזה' : 'נשארו היום '+ME.qa_left+' שאלות'; }
+   if(ME && ME.owner) { $('adm').hidden=false; $('homeSec').hidden=true; } }
+ function fcMe(){try{var ok=localStorage.getItem('fc_token');for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token$/.test(localStorage.key(i)))ok=1;return ok?JSON.parse(localStorage.getItem('fc_me')||'null'):null}catch(e){return null}}
+ function loadMe(){ if(!TOKEN && !JWT) return;
+   api('me').then(function(me){ if(me && !me.error){ ME=me; try{localStorage.setItem('fc_me', JSON.stringify(me))}catch(err){} showMe();
+     var asked=false; try{asked=sessionStorage.getItem('fc_asked')}catch(err){}
+     if(me.status=='ok' && !me.has_home && !asked){ try{sessionStorage.setItem('fc_asked','1')}catch(err){} msg('כתבו את הכתובת ולחצו "למצוא במפה"'); openDlg($('setDlg')); }
+     var t=want(); if(KEY=='home' && t && t!=KEY && !/me=1/.test(location.search)) fetch(url(t),{method:'HEAD',cache:'no-store'}).then(function(r){ if(r.ok) location.replace(url(t)); }); }
+   else if(me && me.error=='bad_token') { try{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_me')}catch(err){} } }).catch(function(){}); }
+ ME=fcMe();
+ // after Google sign-in, swap to our own login for this device: Google's browser session got lost
+ // when the page reloaded during its refresh (6/12); ours stays until this device signs out
+ if(TOKEN || !SB) loadMe();
+ else SB.auth.getSession().then(function(r){ var se=r.data && r.data.session; if(!se) return;
+   JWT=se.access_token;
+   api('session').then(function(x){ if(x && x.token){ TOKEN=x.token; try{localStorage.setItem('fc_token', TOKEN)}catch(err){} } loadMe(); })
+     .catch(function(){ loadMe(); }); });
+ showMe();
+ $('gIn').onclick=function(){ if(SB) SB.auth.signInWithOAuth({provider:'google', options:{redirectTo: location.href.split('#')[0].split('?')[0]}}); };
+ $('sTg').onclick=function(){ api('tglink').then(function(r){ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }); };
+ // install as an app: Android/Chrome offers a real prompt; iPhone needs Share -> Add to Home Screen
+ try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); }catch(err){}
+ (function(){ var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+   var no=false; try{ no = +localStorage.getItem('fc_inst_no') > Date.now(); }catch(err){}
+   if(standalone || no) return;
+   function later(){ $('inst').hidden=true; try{ localStorage.setItem('fc_inst_no', Date.now()+14*864e5); }catch(err){} }
+   $('instNo').onclick=later;
+   var ios=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform=='MacIntel' && navigator.maxTouchPoints>1);
+   if(ios){ $('instTxt').innerHTML='📲 <b>להוסיף את החזאי כאפליקציה:</b> בספארי לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה), ואז "הוספה למסך הבית".';
+     $('inst').hidden=false; return; }
+   var ev=null;
+   window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); ev=e;
+     $('instTxt').innerHTML='📲 <b>אפשר להתקין את החזאי כאפליקציה</b> - נפתח מהמסך הראשי כמו כל אפליקציה.';
+     $('instGo').hidden=false; $('inst').hidden=false; });
+   $('instGo').onclick=function(){ if(!ev) return; ev.prompt(); ev.userChoice.then(function(){ $('inst').hidden=true; }); };
+   window.addEventListener('appinstalled', function(){ $('inst').hidden=true; }); })();
+ // live "now" lines: the page is rebuilt every few minutes, the bot's newest reading
+ // is fetched every minute so the headline is never older than Telegram's
+ function liveNow(){ api('now',{key:KEY}).then(function(n){ if(!n || !n.t || n.t<=+age.getAttribute('data-gen')) return;
+   $('nowHead').textContent=n.head; $('nowHead').setAttribute('data-exp', n.exp||0);
+   [['nowRadar',n.radar],['nowFc',n.fc]].forEach(function(x){ $(x[0]).textContent=x[1]||''; $(x[0]).hidden=!x[1]; });
+   gen=n.t; age.setAttribute('data-gen', n.t); tickAge(); }).catch(function(){}); }
+ liveNow(); setInterval(liveNow, 60000);
+ if($('joinA')) $('joinA').onclick=function(ev){ ev.preventDefault(); openDlg($('setDlg')); };
+ $('setBtn').onclick=function(){ openDlg($('setDlg')); if(ME && ME.owner) loadAdm();
+   if(ME && ME.lat!=null && !pin) setTimeout(function(){ setPin(ME.lat,ME.lon,15); msg(''); },50); };
+ $('chatBtn').onclick=function(){ openDlg($('chatDlg')); if(ME) $('q').focus(); };
+ $('sFind').onclick=function(){ var a=$('sAddr').value.trim(); if(a.length<4){ msg('כתבו רחוב, מספר ועיר',true); return; }
+   msg('מחפש...'); $('sRes').innerHTML='';
+   fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=il&accept-language=he&q='+encodeURIComponent(a))
+   .then(function(r){return r.json()}).then(function(rs){
+     if(!rs.length){ msg('לא מצאתי את הכתובת. נסו לכתוב אחרת (רחוב, מספר, עיר), או לחצו "המיקום שלי עכשיו" כשאתם בבית.',true); return; }
+     if(rs.length==1){ setPin(+rs[0].lat,+rs[0].lon); return; }
+     msg('נמצאו כמה מקומות - לבחור את הנכון:');
+     var box=document.createElement('div'); box.className='res';
+     rs.forEach(function(x){ var b=document.createElement('button'); b.type='button'; b.className='tb'; b.textContent=x.display_name;
+       b.onclick=function(){ $('sRes').innerHTML=''; setPin(+x.lat,+x.lon); }; box.appendChild(b); });
+     $('sRes').appendChild(box); }).catch(function(){ msg('החיפוש נכשל, נסו שוב.',true); }); };
+ $('sGeo').onclick=function(){ msg('מאתר מיקום...');
+   navigator.geolocation.getCurrentPosition(function(p){ setPin(p.coords.latitude,p.coords.longitude); },
+     function(){ msg('לא הצלחתי לקבל מיקום. אפשר לכתוב כתובת.',true); },{enableHighAccuracy:true}); };
+ $('sSave').onclick=function(){ var body={alert_mode:$('sAlerts').checked?'smart':'off'};
+   if(!(ME && ME.owner)){
+     if(pin){ body.lat=pin[0]; body.lon=pin[1]; body.addr=$('sAddr').value; }
+     else if(!(ME && ME.has_home)){ msg('קודם למצוא את הבית במפה (כתובת ו"למצוא במפה").',true); return; } }
+   msg('שומר...');
+   api('save',body).then(function(r){
+     if(r.ok){ if(pin){ ME.has_home=true; ME.lat=pin[0]; ME.lon=pin[1]; ME.addr=body.addr; } showMe();
+       msg('✅ נשמר.'+(pin && !(ME && ME.owner)?' הדף של הבית שלך ייבנה תוך כ-10 דקות, והאתר יעבור אליו לבד.':'')); }
+     else msg(r.error=='out_of_area'?'❌ המקום מחוץ לגוש דן ולירושלים.':'שגיאה: '+(r.error||''),true); }); };
+ $('sOut').onclick=function(){ if(TOKEN) api('logout').catch(function(){}); try{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_mypage'); localStorage.removeItem('fc_me')}catch(err){} if(SB) SB.auth.signOut();
+   ME=null; TOKEN=null; JWT=null; showMe(); $('hello').textContent=''; };
+ var ST={ok:'✅ מאושר',pending:'⏳ ממתין',no:'🚫 חסום'};
+ $('cSave').onclick=function(){ $('cMsg').textContent='שומר...';
+   api('admin_cfg',{qa_per_day:3, month_usd:+$('cUsd').value}).then(function(r){ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; })
+   .catch(function(){ $('cMsg').textContent='שגיאה'; }); };
+ function loadTrip(){ api('admin_trip_get').then(function(r){ if(r && typeof r.plan=='string') $('tPlan').value=r.plan; }); }
+ if($('tSave')) $('tSave').onclick=function(){ api('admin_trip',{plan:$('tPlan').value}).then(function(r){
+   $('tMsg').textContent = r.ok ? '✅ נשמר. הלשונית ✈️ טיול תופיע תוך כ-10-15 דקות' : 'לא נשמר'; }); };
+ function loadAdm(){ loadTrip(); api('admin_list').then(function(r){ var L_=$('admList'); L_.innerHTML='';
+   if(r.cfg){ $('cUsd').value=r.cfg.month_usd;
+     $('cSpent').textContent='הוצאה החודש על שאלות של משתמשים: $'+r.spent+' מתוך $'+r.cfg.month_usd+' (השאלות שלך לא נספרות).'; }
+   if(!r.users||!r.users.length){ L_.textContent='אין עדיין משתמשים.'; return; }
+   r.users.forEach(function(u){ var d=document.createElement('div'); d.className='au';
+     var t=document.createElement('div'); t.innerHTML='<b></b> · <span></span><br><span class="mute"></span>';
+     t.children[0].textContent=u.name; t.children[1].textContent=ST[u.status]||u.status;
+     t.children[3].textContent=u.email+' · '+(u.home?('🏠 '+(u.addr||'יש בית')+(u.region?' ('+(u.region=='jlm'?'ירושלים':'גוש דן')+')':'')):'בלי בית עדיין')
+       +' · '+(u.telegram?'📲 טלגרם':'בלי טלגרם')+' · שאלות היום '+u.qa_today+' · החודש $'+u.usd_month;
+     d.appendChild(t);
+     var q=document.createElement('label'); q.className='mute'; q.textContent='שאלות ביום: ';
+     var qi=document.createElement('input'); qi.type='number'; qi.min=0; qi.max=500; qi.value=u.qa_per_day; qi.style.width='4em';
+     qi.onchange=function(){ api('admin_quota',{id:u.id,qa_per_day:+qi.value}).then(function(x){ q.firstChild.textContent = x.ok ? 'שאלות ביום ✅ ' : 'שאלות ביום ❌ '; }); };
+     q.appendChild(qi); d.appendChild(q);
+     d.appendChild(document.createElement('br'));
+     function btn(txt,f){ var b=document.createElement('button'); b.type='button'; b.className='tb'; b.textContent=txt; b.onclick=f; d.appendChild(b); }
+     if(u.status!='ok') btn('✅ לאשר',function(){ api('admin_set',{id:u.id,status:'ok'}).then(loadAdm); });
+     if(u.status!='no') btn('🚫 לחסום',function(){ api('admin_set',{id:u.id,status:'no'}).then(loadAdm); });
+     btn('📍 כתובת',function(){ var a=prompt('כתובת של '+u.name+' (רחוב, מספר ועיר):', u.addr||''); if(!a) return;
+       fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=il&limit=1&accept-language=he&q='+encodeURIComponent(a))
+       .then(function(r){return r.json()}).then(function(R){ if(!R.length){ alert('לא נמצאה כתובת כזו'); return; }
+         var lat=+R[0].lat, lon=+R[0].lon; if(!areaOf(lat,lon)){ alert('הכתובת מחוץ לגוש דן ולירושלים'); return; }
+         if(!confirm('נמצא: '+R[0].display_name+' - לשמור?')) return;
+         api('admin_home',{id:u.id,lat:lat,lon:lon,addr:a}).then(function(x){ if(x.ok) loadAdm(); else alert('שגיאה'); }); })
+       .catch(function(){ alert('שגיאה בחיפוש הכתובת'); }); });
+     if(u.page) btn('📄 הדף',function(){ window.open(url(u.page),'_blank'); });
+     btn('🗑 למחוק',function(){ if(confirm('למחוק את '+u.name+'? (אפשר להירשם מחדש)')) api('admin_del',{id:u.id}).then(loadAdm); });
+     L_.appendChild(d); }); }).catch(function(){ $('admList').textContent='שגיאה בטעינה'; }); }
+ $('ask').onclick=function(){ var q=$('q').value.trim(); if(!q) return; $('ans').textContent='חושב...';
+   api('ask',{q:q}).then(function(r){ $('ans').textContent=r.answer||r.error||''; if(ME && ME.qa_left>0){ME.qa_left--; showMe();} })
+   .catch(function(){ $('ans').textContent='שגיאה בחיבור. נסה/י שוב.'; }); };
+ function reload(){ if(document.querySelector('details[open]:not(#radar)') || playing) return;
+   location.replace(location.pathname+'?v='+Date.now()); }
+ function check(){ fetch('version.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.json()})
+   .then(function(v){ if(v.gen>gen) reload(); }).catch(function(){}); }
+ setInterval(check, 60*1000);
+ document.addEventListener('visibilitychange',function(){ if(!document.hidden) check(); });
+ var built=false, det=document.getElementById('radar'), playing=false;
+ if(window.innerWidth>=1000) det.open=true;
+ function build(){ if(!det.open||built) return; built=true;
+  var map=L.map('map').setView([31.95,34.95],8);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© OpenStreetMap'}).addTo(map);
+  MAP=map; addDots();
+  Promise.all([fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){return r.json()}),
+               fetch('nowcast/index.json?'+gen).then(function(r){return r.json()}).catch(function(){return null})])
+  .then(function(res){
+    var d=res[0], nc=res[1], frames=[];
+    d.radar.past.forEach(function(f){ frames.push({t:f.time, fc:false,
+      layer:L.tileLayer(d.host+f.path+'/256/{z}/{x}/{y}/2/1_0.png',{opacity:0,maxNativeZoom:7,maxZoom:12,attribution:'RainViewer'}).addTo(map)}); });
+    var last=frames.length?frames[frames.length-1].t:0, nowIdx=frames.length-1;
+    if(nc) nc.frames.forEach(function(f){ if(f.t>last) frames.push({t:f.t, fc:true,
+      layer:L.imageOverlay(f.src+'?'+gen, nc.bounds, {opacity:0}).addTo(map)}); });
+    var sl=document.getElementById('slider'), i=nowIdx; sl.max=frames.length-1;
+    function draw(){ frames.forEach(function(f,j){ f.layer.setOpacity(j==i?0.8:0); });
+      var f=frames[i], dm=Math.round((f.t-Date.now()/1000)/60), lab;
+      if(i==nowIdx) lab='עכשיו (תמונת המכ"ם האחרונה, '+hm(f.t)+')';
+      else if(f.fc) lab='תחזית: '+hm(f.t)+' (בעוד '+Math.max(0,dm)+' דק׳)';
+      else lab='לפני '+(-dm)+' דק׳ ('+hm(f.t)+')';
+      document.getElementById('ftime').textContent=lab; sl.value=i; }
+    function step(k){ i=(i+k+frames.length)%frames.length; draw(); }
+    document.getElementById('prev').onclick=function(){ step(-1); };
+    document.getElementById('next').onclick=function(){ step(1); };
+    document.getElementById('nowb').onclick=function(){ playing=false; pb.textContent='▶ נגן'; i=nowIdx; draw(); };
+    sl.oninput=function(){ i=+sl.value; draw(); };
+    var pb=document.getElementById('play'), timer=null;
+    pb.onclick=function(){ playing=!playing; pb.textContent=playing?'⏸ עצור':'▶ נגן';
+      if(playing){ timer=setInterval(function(){ step(1); },700); } else clearInterval(timer); };
+    draw();
+  });
+ }
+ det.addEventListener('toggle',build); build();
+})();
+</script></body></html>
