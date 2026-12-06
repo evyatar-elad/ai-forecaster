@@ -265,7 +265,7 @@ def radar_compare(data_dir, start=None):
                     both[src] = pred
         if truth:
             wet += 1
-        if len(both) == 2 and both["rv"] != both["rb"]:
+        if "rv" in both and "rb" in both and both["rv"] != both["rb"]:
             dis["n"] += 1
             dis["rv" if both["rv"] == truth else "rb"] += 1
     for src in score.values():

@@ -359,6 +359,14 @@ def _from(t, now):
     return f"מ-{w}"
 
 
+def _horizon(now):
+    """the headline talks only about the rest of today (after 20:00: the night until 08:00).
+    -> (end time, words for "until then")"""
+    if now.hour >= 20:
+        return (now + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0), "הלילה"
+    return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0), "עד סוף היום"
+
+
 def _fades(hours, now, after_h=3):
     """first forecast hour (3+ hours ahead) where rain drops to "maybe" (chance < 50%)
     and stays so for 3 hours: long on/off rain has no clear dry hour, but it does fade."""
@@ -418,9 +426,17 @@ def summary(hours, rad, now):
         out["near"] = True
     elif wet_now:
         w = R.RAIN[hours[0]["show"]][0]
+        hz_end, hz_txt = _horizon(now)
+        cont = "כל הלילה" if hz_txt == "הלילה" else "עד סוף היום"
         dry = next((h for h in hours if h["show"] == "none"), None)
-        if dry is None:
-            out["head"] = f"יורד עכשיו {w}, וימשיך גם בשעות הבאות"
+        fade = _fades(hours, now) if dry is None or dry["src"] != "radar" else None
+        if fade and (fade["t"] >= hz_end or (dry is not None and fade["t"] >= dry["t"])):
+            fade = None
+        if not fade and (dry is None or dry["t"] >= hz_end):
+            out["head"] = f"יורד עכשיו {w}, וימשיך לסירוגין {cont}"
+        elif fade:
+            out["head"] = (f"יורד עכשיו {w}. לפי התחזית ימשיך לסירוגין עד בערך {_at(fade['t'], now)}, "
+                           f"ואחר כך רק אולי גשם קל עם הפסקות")
         else:
             if dry["src"] == "radar":
                 if (dry["t"] - now).total_seconds() < 12 * 60:
@@ -430,22 +446,17 @@ def summary(hours, rad, now):
                 out["exp"] = int(dry["t"].timestamp())
             else:
                 stop = f"צפוי להיפסק בערך {_at(dry['t'], now)}"
-                fade = _fades(hours, now)
-                if fade and fade["t"] < dry["t"]:
-                    # long on/off rain: say when it becomes "maybe", not the far first dry hour
-                    stop = (f"לפי התחזית ימשיך לסירוגין עד בערך {_at(fade['t'], now)}, "
-                            f"ואחר כך רק אולי {R.RAIN[fade['rain'] if fade['rain'] in R.RAIN else 'light'][0]} עם הפסקות")
-                    out["head"] = f"יורד עכשיו {w}. {stop}"
-                    dry = None
-            if dry is not None:
-              nxt = next((h for h in hours if h["t"] > dry["t"] and h["show"] != "none"), None)
-              tail = (f", ואז בלי גשם עד {'~' if nxt['src'] != 'radar' else ''}{_when(nxt['t'], now)}" if nxt
-                      else ", ואז בלי גשם ב-36 השעות הקרובות")
-              out["head"] = f"יורד עכשיו {w}. {stop}{tail}"
+            nxt = next((h for h in hours if h["t"] > dry["t"] and h["show"] != "none"), None)
+            if nxt and nxt["t"] < hz_end:
+                tail = f", ואז בלי גשם עד {'~' if nxt['src'] != 'radar' else ''}{_when(nxt['t'], now)}"
+            else:
+                tail = f", ואז בלי גשם {hz_txt}"
+            out["head"] = f"יורד עכשיו {w}. {stop}{tail}"
     else:
+        hz_end, hz_txt = _horizon(now)
         wet = next((h for h in hours if h["show"] != "none"), None)
-        if wet is None:
-            out["head"] = "בלי גשם ב-36 השעות הקרובות"
+        if wet is None or wet["t"] >= hz_end:
+            out["head"] = f"בלי גשם {hz_txt}"
         elif wet["src"] == "radar":
             w = R.RAIN[wet["show"]][0]
             when = start_when(wet["t"], now, rad)
