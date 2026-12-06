@@ -99,7 +99,8 @@ ul{margin:6px 0;padding-inline-start:20px}
 .tb{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;cursor:pointer}
 .pri{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 32px)}
-dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog::backdrop{background:transparent}
+dialog[open]{position:fixed;inset:0;margin:auto;z-index:1000;max-height:88vh;overflow:auto;box-shadow:0 0 0 100vmax rgba(0,0,0,.35),0 10px 40px rgba(0,0,0,.3)}
 .dlg input,.dlg select,.dlg textarea{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
 .dlg input[type=checkbox]{width:auto}
 .ans{white-space:pre-wrap;background:var(--bg);border-radius:12px;padding:10px;min-height:1em}
@@ -755,6 +756,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : myPage() || 'home';
    if(t!=KEY) location.href=url(t); else marks(); }}; }});
  var $=function(i){{return document.getElementById(i)}};
+ function openDlg(d){{ try{{ if(d.showModal){{ d.showModal(); return; }} }}catch(err){{}} d.setAttribute('open',''); }}
+ document.querySelectorAll('dialog form[method=dialog] button.tb').forEach(function(b){{ b.addEventListener('click',function(ev){{ var d=b.closest('dialog'); if(d && !d.close){{ ev.preventDefault(); d.removeAttribute('open'); }} }}); }});
  var MAP=null, dotsDone=false;
  function addDots(){{ if(!MAP || dotsDone || !(KEY.charAt(0)=='u' || (KEY=='home' && ME && ME.owner))) return; dotsDone=true;
    {pts}.forEach(function(p){{L.circleMarker(p,{{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}}).addTo(MAP)}}); }}
@@ -788,7 +791,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  function loadMe(){{ if(!TOKEN && !JWT) return;
    api('me').then(function(me){{ if(me && !me.error){{ ME=me; try{{localStorage.setItem('fc_me', JSON.stringify(me))}}catch(err){{}} showMe();
      var asked=false; try{{asked=sessionStorage.getItem('fc_asked')}}catch(err){{}}
-     if(me.status=='ok' && !me.has_home && !asked){{ try{{sessionStorage.setItem('fc_asked','1')}}catch(err){{}} msg('כתבו את הכתובת ולחצו "למצוא במפה"'); $('setDlg').showModal(); }}
+     if(me.status=='ok' && !me.has_home && !asked){{ try{{sessionStorage.setItem('fc_asked','1')}}catch(err){{}} msg('כתבו את הכתובת ולחצו "למצוא במפה"'); openDlg($('setDlg')); }}
      var t=want(); if(KEY=='home' && t && t!=KEY && !/me=1/.test(location.search)) fetch(url(t),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok) location.replace(url(t)); }}); }}
    else if(me && me.error=='bad_token') {{ try{{localStorage.removeItem('fc_token'); localStorage.removeItem('fc_me')}}catch(err){{}} }} }}).catch(function(){{}}); }}
  ME=fcMe();
@@ -825,10 +828,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    [['nowRadar',n.radar],['nowFc',n.fc]].forEach(function(x){{ $(x[0]).textContent=x[1]||''; $(x[0]).hidden=!x[1]; }});
    gen=n.t; age.setAttribute('data-gen', n.t); tickAge(); }}).catch(function(){{}}); }}
  liveNow(); setInterval(liveNow, 60000);
- if($('joinA')) $('joinA').onclick=function(ev){{ ev.preventDefault(); $('setDlg').showModal(); }};
- $('setBtn').onclick=function(){{ $('setDlg').showModal(); if(ME && ME.owner) loadAdm();
+ if($('joinA')) $('joinA').onclick=function(ev){{ ev.preventDefault(); openDlg($('setDlg')); }};
+ $('setBtn').onclick=function(){{ openDlg($('setDlg')); if(ME && ME.owner) loadAdm();
    if(ME && ME.lat!=null && !pin) setTimeout(function(){{ setPin(ME.lat,ME.lon,15); msg(''); }},50); }};
- $('chatBtn').onclick=function(){{ $('chatDlg').showModal(); if(ME) $('q').focus(); }};
+ $('chatBtn').onclick=function(){{ openDlg($('chatDlg')); if(ME) $('q').focus(); }};
  $('sFind').onclick=function(){{ var a=$('sAddr').value.trim(); if(a.length<4){{ msg('כתבו רחוב, מספר ועיר',true); return; }}
    msg('מחפש...'); $('sRes').innerHTML='';
    fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=il&accept-language=he&q='+encodeURIComponent(a))
