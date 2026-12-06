@@ -16,10 +16,11 @@ import subprocess
 import tempfile
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 
+from . import trip as TRIP
 from . import ai, analysis, config, db, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -48,7 +49,7 @@ def save(path, obj):
     os.replace(tmp, path)
 
 
-PRIVATE_STATE = ("qa_hist",)      # the repo is public: the owner's free-text questions stay in memory only
+PRIVATE_STATE = ("qa_hist", "trip")      # the repo is public: the owner's free-text questions stay in memory only
 
 
 def public_state(st):
@@ -139,6 +140,9 @@ class Bot:
         self.ims = None
         self.verify = load(os.path.join(DATA, "verification.json"), None)
         self.users = {}                       # friends: chat id -> record (Supabase or local file)
+        # the owner's trip abroad: private, memory + Supabase only (see trip.py)
+        self.trip = {"plan": [], "plan_t": 0, "geo": {}, "fc": {}, "fc_t": 0, "radar": {}, "radar_t": 0,
+                     "ai": None, "ai_t": 0, "texts": {}, "html_t": 0, "shown": False}
         self.sync_users()
         self.status = ""
         os.makedirs(SITE, exist_ok=True)
@@ -401,6 +405,14 @@ class Bot:
                               + messages.MODE_HE[st.get("alert_mode", "smart")])
             elif c in MAKAM:
                 self.send_makam(None, "home")
+            elif c in ("/trip", "טיול"):
+                texts = self.trip.get("texts") or {}
+                d = now.date().isoformat()
+                pick = texts.get(d) or (texts[min(texts)] if texts else None)
+                nxt = texts.get((now.date() + timedelta(days=1)).isoformat()) if texts.get(d) else None
+                telegram.send(st, pick or "אין טיול פעיל. את התוכנית כותבים באתר: ⚙️ הגדרות -> ✈️ טיול.")
+                if nxt:
+                    telegram.send(st, nxt)
             elif c in ("/now", "עכשיו", "מה המצב"):
                 if not self.an:
                     telegram.send(st, "רגע, אוסף נתונים (מכ\"ם ומודלים)... נסה שוב בעוד 2-3 דקות.")
@@ -747,6 +759,85 @@ class Bot:
         db.put_contexts(items)
         self.state["ctx_t"] = int(time.time())
 
+    def trip_today(self, now):
+        """the trip's Telegram text for that date, if the owner is on the trip then."""
+        return (self.trip.get("texts") or {}).get(now.date().isoformat())
+
+    def step_trip(self, now):
+        """owner-only trip abroad: plan from Supabase, forecast + live radar + forecaster -> Supabase."""
+        T_ = self.trip
+        if not db.enabled():
+            return
+        t = time.time()
+        if t - T_["plan_t"] > 10 * 60:
+            body, _ = db.get_context("trip_plan")
+            plan = TRIP.parse(body, now.date())
+            if [(x["a"], x["b"], x["city"], x["side"]) for x in plan] != \
+               [(x["a"], x["b"], x["city"], x["side"]) for x in T_["plan"]]:
+                T_.update(plan=plan, fc_t=0, ai_t=0, html_t=0)
+            T_["plan_t"] = t
+        plan = T_["plan"]
+        if not TRIP.active(plan, now.date()):
+            T_["texts"] = {}
+            if T_["shown"]:
+                db.put_contexts({"trip_html": ""})
+                T_["shown"] = False
+            return
+        s = self.s
+        qs = {q for st in plan for q, _l in [st["city"]] + st["side"]}
+        for q in qs:
+            try:
+                TRIP.geocode(s, q, T_["geo"])
+            except Exception as ex:
+                print("trip geocode failed")     # no place names: the Actions logs are public
+        changed = False
+        if t - T_["fc_t"] > 3 * 3600:
+            for q in qs:
+                if q in T_["geo"]:
+                    T_["fc"][q] = TRIP.forecast(s, T_["geo"][q])
+            T_["fc_t"] = t
+            changed = True
+        today = now.date()
+        if t - T_["radar_t"] > 10 * 60:
+            pts = {q: (T_["geo"][q]["lat"], T_["geo"][q]["lon"]) for q, _l, _k in TRIP.places_on(plan, today)
+                   if q in T_["geo"]}
+            try:
+                T_["radar"] = TRIP.radar_points(s, pts)
+            except Exception as ex:
+                print("trip radar failed:", type(ex).__name__)
+            T_["radar_t"] = t
+            changed = True
+        if T_["ai"] is None:                        # after a restart: the last write-up, if any
+            try:
+                body, _ = db.get_context("trip_ai")
+                T_["ai"] = {tuple(k.split("|", 1)): v for k, v in json.loads(body or "{}").items()}
+            except Exception:
+                T_["ai"] = {}
+        if t - T_["ai_t"] > 6 * 3600 and T_["fc"]:
+            a, b = TRIP.span(plan)
+            days = []
+            for i in range((b - max(a, today)).days + 1):
+                d = max(a, today) + timedelta(days=i)
+                for q, lab, _k in TRIP.places_on(plan, d):
+                    f = TRIP.day_facts(T_["fc"][q], d) if q in T_["fc"] else None
+                    if f:
+                        days.append((d, lab, f))
+            try:
+                res = TRIP.ask_ai(days, os.path.join(DATA, "ai_usage.json"))
+                if res:
+                    T_["ai"] = res
+                    db.put_contexts({"trip_ai": json.dumps({"|".join(k): v for k, v in res.items()}, ensure_ascii=False)})
+            except Exception as ex:
+                print("trip ai failed:", type(ex).__name__)
+            T_["ai_t"] = t
+            changed = True
+        if changed or t - T_["html_t"] > 10 * 60:
+            html_, texts = TRIP.build(plan, T_["fc"], T_["geo"], T_["radar"], T_["ai"] or {}, now)
+            T_["texts"] = texts
+            db.put_contexts({"trip_html": html_})
+            T_["html_t"] = t
+            T_["shown"] = True
+
     def radar_factor(self):
         """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
         v = self.verify or {}
@@ -841,10 +932,11 @@ class Bot:
         today = now.strftime("%Y-%m-%d")
         hm = now.hour * 60 + now.minute
         if (st.get("morning") != today and config.MORNING_HOUR * 60 + config.MORNING_MINUTE <= hm < 10 * 60):
-            if telegram.send(st, self.brief(now, "morning"), silent=True):
+            if telegram.send(st, self.trip_today(now) or self.brief(now, "morning"), silent=True):
                 st["morning"] = today
         if st.get("evening") != today and config.EVENING_HOUR * 60 + 30 <= hm < 23 * 60:
-            if telegram.send(st, self.brief(now, "evening"), silent=True):
+            tom = (self.trip.get("texts") or {}).get((now.date() + timedelta(days=1)).isoformat())
+            if telegram.send(st, tom or self.brief(now, "evening"), silent=True):
                 st["evening"] = today
         changed = False
         for cid, u in self.users.items():
@@ -903,6 +995,11 @@ class Bot:
         self._safe("users", self.sync_users)
         self._safe("ims", self.step_ims, now)
         self._safe("rainbow", self.step_rainbow, now)
+        try:                         # no traceback: it could hold the trip's coordinates (public logs/state)
+            self.step_trip(now)
+        except Exception as ex:
+            print("step trip failed:", type(ex).__name__)
+            self.state["trip_error"] = {"t": int(time.time()), "err": type(ex).__name__}
         self._safe("verify", self.step_verify)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, self.state.get("report"),
                         self.radar_factor())
@@ -917,7 +1014,8 @@ class Bot:
         if reason:
             self._safe("ai", self.step_ai, now, reason)
         if new_radar and self.an:
-            alerts = self._safe("alerts", messages.check_alerts, self.radar, self.an, self.state, now) or []
+            alerts = ([] if self.trip_today(now) else      # abroad: no Tel Aviv rain alerts
+                      self._safe("alerts", messages.check_alerts, self.radar, self.an, self.state, now) or [])
             for text, sound in alerts:
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
                               silent=not sound)

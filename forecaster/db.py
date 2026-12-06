@@ -117,3 +117,9 @@ def put_contexts(items):
     rows = [{"key": k, "body": v, "updated_at": datetime.now(config.TZ).isoformat()} for k, v in items.items()]
     _req("POST", "contexts?on_conflict=key", rows,
          {"Prefer": "resolution=merge-duplicates,return=minimal"})
+
+
+def get_context(key):
+    """-> (body, updated_at iso) or (None, None)"""
+    rows = _req("GET", f"contexts?key=eq.{key}&select=body,updated_at")
+    return (rows[0]["body"], rows[0]["updated_at"]) if rows else (None, None)

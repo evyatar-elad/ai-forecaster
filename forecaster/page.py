@@ -96,6 +96,9 @@ ul{margin:6px 0;padding-inline-start:20px}
 .vsw{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-inline-end:auto}
 .vsw button{border:0;background:var(--card);color:var(--ink);padding:5px 12px;font:inherit;cursor:pointer}
 .vsw button.on{background:var(--ink);color:var(--card);font-weight:600}
+body.trip-on .layout,body.trip-on .row2,body.trip-on .more{display:none}
+#tripBox .tp{border-top:1px solid var(--line);padding:8px 0}#tripBox .tp:first-of-type{border-top:0}
+#tripBox .tp.side{opacity:.92}#tripBox .tp p{margin:4px 0}#tripBox details.tday>summary{font-weight:700;cursor:pointer}
 .tb{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;cursor:pointer}
 .pri{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;cursor:pointer}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);max-width:520px;width:calc(100% - 32px)}
@@ -518,10 +521,12 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
                       f'{e(config.PRESETS[k][0].replace("בית - ", ""))}</option>' for k in config.BASE_KEYS)
     sw = "".join(f'<button type="button" data-v="{v}"{" class=on" if v == view else ""}{(" id=vMine" + ("" if key.startswith("u") else " hidden")) if v == "mine" else ""}>{l}</button>'
                  for v, l in (("tlv", "תל אביב"), ("jlm", "ירושלים"), ("mine", "🏠 הבית שלי")))
+    sw += '<button type="button" data-v="trip" id="vTrip" hidden>✈️ טיול</button>'   # owner only, shown by JS
     P.append(f"""<div class="topbar"><span class="vsw">{sw}</span><span id="hello" class="mute"></span>
 <button type="button" class="tb" id="chatBtn">💬 לשאול את החזאי</button>
 <button type="button" class="tb" id="setBtn">⚙️ הגדרות</button></div>
 <script>try{{if(localStorage.getItem('fc_mypage'))document.getElementById('vMine').hidden=false}}catch(e){{}}</script>
+<div id="tripBox" hidden></div>
 <dialog id="setDlg"><form method="dialog" class="dlg">
  <h2>⚙️ הגדרות</h2>
  <div id="setNo"><p>כדי שהאתר יכיר אותך ויפתח על הבית שלך:</p>
@@ -547,6 +552,11 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    <button type="button" id="cSave" class="tb">לשמור תקרה</button> <span id="cMsg" class="mute"></span></p>
   <p class="mute" id="cSpent"></p>
   <p class="mute">את מספר השאלות ביום קובעים לכל משתמש בנפרד, ליד השם שלו (ברירת מחדל 3).</p>
+  <h3 class="sh">✈️ טיול (רק אצלך, לא נשמר בשום קובץ ציבורי)</h3>
+  <p class="mute">שורה לכל עיר: תאריך או טווח, שם באנגלית ובסוגריים בעברית. אחרי "|" טיולי יום (אפשריים בכל ימי הטווח).
+   לדוגמה: <span dir="ltr">12/12-15/12 Nuremberg (נירנברג) | Bamberg (במברג)</span></p>
+  <textarea id="tPlan" rows="5" dir="ltr" style="width:100%"></textarea>
+  <p><button type="button" id="tSave" class="tb">לשמור טיול</button> <span id="tMsg" class="mute"></span></p>
   <h3 class="sh">👥 המשתמשים (רק אצלך)</h3><div id="admList" class="mute">טוען...</div></div>
  </div>
  <p><button class="tb">סגירה</button></p></form></dialog>
@@ -767,14 +777,32 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  function marks(){{ var mp=myPage(), v=view(), cur = KEY=='katamon' ? 'jlm' : KEY.charAt(0)=='u' ? 'mine'
      : (mp=='home' && v!='tlv') ? 'mine' : 'tlv';
    document.getElementById('vMine').hidden=!mp;
+   if(TRIP_ON) cur='trip';
    document.querySelectorAll('.vsw button').forEach(function(b){{ b.className = b.getAttribute('data-v')==cur ? 'on' : ''; }}); }}
  marks();
  if(KEY=='home' && !/me=1/.test(location.search)){{ var w0=want(); if(w0 && w0!='home') location.replace(url(w0)); }}
  document.querySelectorAll('.vsw button').forEach(function(b){{ b.onclick=function(){{ var v=b.getAttribute('data-v');
    try{{ localStorage.setItem('fc_view', v); }}catch(err){{}}
+   if(v=='trip'){{ showTrip(); return; }}
+   if(TRIP_ON){{ TRIP_ON=false; document.body.classList.remove('trip-on'); $('tripBox').hidden=true; }}
    var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : myPage() || 'home';
    if(t!=KEY) location.href=url(t); else marks(); }}; }});
  var $=function(i){{return document.getElementById(i)}};
+ var TRIP_ON=false, TRIP_MAP=null, TRIP_T=null;
+ // the owner's trip: the bot keeps it in the database only; it is fetched here for the signed-in owner
+ function showTrip(){{ TRIP_ON=true; document.body.classList.add('trip-on'); $('tripBox').hidden=false; marks();
+   if(!$('tripBox').innerHTML) $('tripBox').innerHTML='<section class="card"><p class="mute">טוען את הטיול...</p></section>';
+   api('trip').then(function(r){{ if(!r || r.error){{ $('tripBox').innerHTML='<section class="card"><p class="mute">אין טיול פעיל.</p></section>'; return; }}
+     $('tripBox').innerHTML=r.html; TRIP_MAP=null; tripMap(); }});
+   clearTimeout(TRIP_T); TRIP_T=setTimeout(function(){{ if(TRIP_ON) showTrip(); }}, 5*60*1000); }}
+ function tripMap(){{ var el=document.getElementById('tripMap'); if(!el || typeof L=='undefined') return;
+   var m=L.map(el).setView([+el.dataset.lat, +el.dataset.lon], 8); TRIP_MAP=m;
+   L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',{{maxZoom:12,attribution:'© OpenStreetMap'}}).addTo(m);
+   L.circleMarker([+el.dataset.lat, +el.dataset.lon],{{radius:6,color:'#c0392b',weight:2}}).addTo(m);
+   fetch('https://api.rainviewer.com/public/weather-maps.json').then(function(r){{return r.json()}}).then(function(j){{
+     var f=j.radar.past[j.radar.past.length-1];
+     L.tileLayer(j.host+f.path+'/256/{{z}}/{{x}}/{{y}}/2/1_1.png',{{opacity:.7,maxNativeZoom:7,maxZoom:12}}).addTo(m);
+     var d=new Date(f.time*1000); el.insertAdjacentHTML('afterend','<p class="mute">תמונת מכ"ם מ-'+d.toLocaleTimeString('he-IL',{{hour:'2-digit',minute:'2-digit'}})+' (שעון ישראל)</p>'); }}).catch(function(){{}}); }}
  function openDlg(d){{ try{{ if(d.showModal){{ d.showModal(); return; }} }}catch(err){{}} d.setAttribute('open',''); }}
  document.querySelectorAll('dialog form[method=dialog] button.tb').forEach(function(b){{ b.addEventListener('click',function(ev){{ var d=b.closest('dialog'); if(d && !d.close){{ ev.preventDefault(); d.removeAttribute('open'); }} }}); }});
  var MAP=null, dotsDone=false;
@@ -796,6 +824,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    $('setNo').hidden=!!ME; $('setWait').hidden=!(ME && !ok); $('setYes').hidden=!ok; $('chatNo').hidden=ok; $('chatYes').hidden=!ok;
    if(ok) $('tgRow').hidden=!!ME.telegram;
    document.querySelectorAll('.owneronly').forEach(function(el){{ el.hidden=!(ME && ME.owner); }});
+   $('vTrip').hidden=!(ME && ME.owner && ME.trip);
+   if(ME && ME.owner && ME.trip && view()=='trip' && !TRIP_ON) showTrip();
    var pub=(KEY=='home' || KEY=='katamon');
    $('notMine').hidden=!pub || !!(ME && (ME.owner || (ME.status=='ok' && ME.page)));
    if(ME && !ME.owner) $('notMineWhy').textContent = ME.status!='ok' ? 'אחרי שאביתר יאשר ותגדירו בית, תקבלו תחזית מדויקת לבית שלכם.'
@@ -880,7 +910,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  $('cSave').onclick=function(){{ $('cMsg').textContent='שומר...';
    api('admin_cfg',{{qa_per_day:3, month_usd:+$('cUsd').value}}).then(function(r){{ $('cMsg').textContent = r.ok ? '✅ נשמר (בבוט תוך כ-5 דקות)' : 'ערכים לא תקינים'; }})
    .catch(function(){{ $('cMsg').textContent='שגיאה'; }}); }};
- function loadAdm(){{ api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
+ function loadTrip(){{ api('admin_trip_get').then(function(r){{ if(r && typeof r.plan=='string') $('tPlan').value=r.plan; }}); }}
+ if($('tSave')) $('tSave').onclick=function(){{ api('admin_trip',{{plan:$('tPlan').value}}).then(function(r){{
+   $('tMsg').textContent = r.ok ? '✅ נשמר. הלשונית ✈️ טיול תופיע תוך כ-10-15 דקות' : 'לא נשמר'; }}); }};
+ function loadAdm(){{ loadTrip(); api('admin_list').then(function(r){{ var L_=$('admList'); L_.innerHTML='';
    if(r.cfg){{ $('cUsd').value=r.cfg.month_usd;
      $('cSpent').textContent='הוצאה החודש על שאלות של משתמשים: $'+r.spent+' מתוך $'+r.cfg.month_usd+' (השאלות שלך לא נספרות).'; }}
    if(!r.users||!r.users.length){{ L_.textContent='אין עדיין משתמשים.'; return; }}

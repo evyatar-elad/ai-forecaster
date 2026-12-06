@@ -163,7 +163,12 @@ Deno.serve(async (req) => {
     const used = await rest(`qa_usage?pid=eq.${p.id}&t=gte.${dayStart()}&select=id`);
     const cfg = await getCfg();
     const all_used = !owner && (await monthSpent()) >= cfg.month_usd;
-    return json({ all_used,
+    let trip = false;
+    if (owner) {
+      const r = await rest("contexts?key=eq.trip_html&select=body");
+      trip = !!r?.[0]?.body;
+    }
+    return json({ all_used, trip,
       status: rec.status, name: rec.name, label: rec.label, page, owner,
       has_home: owner || rec.lat != null, addr: rec.addr || "", lat: rec.lat ?? null, lon: rec.lon ?? null, telegram: !!p.chat, alert_mode: rec.alert_mode || "smart",
       qa_left: all_used ? 0 : Math.max(0, (owner ? OWNER_PER_DAY : (rec.qa_per_day ?? cfg.qa_per_day)) - (used?.length || 0)),
@@ -187,8 +192,23 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
+  if (body.action === "trip") {             // the owner's trip abroad (private: never in the repo/site files)
+    if (!owner) return json({ error: "not_owner" }, 403);
+    const r = await rest("contexts?key=eq.trip_html&select=body,updated_at");
+    return json({ html: r?.[0]?.body || "", t: r?.[0]?.updated_at || null });
+  }
   if (body.action?.startsWith("admin")) {
     if (!owner) return json({ error: "not_owner" }, 403);
+    if (body.action === "admin_trip_get") {
+      const r = await rest("contexts?key=eq.trip_plan&select=body");
+      return json({ plan: r?.[0]?.body || "" });
+    }
+    if (body.action === "admin_trip") {         // plan lines, read by the bot within ~10 minutes
+      const plan = String(body.plan || "").slice(0, 3000);
+      await rest("contexts?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify([{ key: "trip_plan", body: plan, updated_at: new Date().toISOString() }]) });
+      return json({ ok: true });
+    }
     if (body.action === "admin_cfg") {
       const n = Math.round(Number(body.qa_per_day)), usd = Number(body.month_usd);
       if (!(n >= 0 && n <= 50) || !(usd >= 0 && usd <= 500)) return json({ error: "bad values" }, 400);
