@@ -18,6 +18,37 @@ print("composite files:", len(names), "examples:", [n.split("/")[-1] for n in na
 h5 = [n for n in names if n.lower().endswith((".h5", ".hdf", ".hdf5"))]
 if not h5:
     print("no HDF5 files; extensions:", sorted({n.rsplit(".", 1)[-1] for n in names}))
+    tars = [n for n in names if n.endswith(".tar")]
+    print("tar examples:", [n.split("/")[-1] for n in tars[-4:]], "count", len(tars))
+    pngs = [n for n in names if n.endswith(".png")]
+    prefixes = sorted({re.sub(r"\d{8,}.*", "", n.split("/")[-1]) for n in names})
+    print("name kinds:", prefixes)
+    import tarfile
+    if tars:
+        raw = s.get(BASE + tars[-1], timeout=120).content
+        print("tar size", len(raw))
+        with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+            mem = tf.getmembers()
+            print("members:", len(mem), [(m.name, m.size) for m in mem[:12]])
+            for m in mem[:40]:
+                if m.name.lower().endswith((".h5", ".hdf", ".hdf5")):
+                    import h5py
+                    with h5py.File(io.BytesIO(tf.extractfile(m).read()), "r") as h:
+                        print("h5", m.name, "where:", {k: (v.decode() if isinstance(v, bytes) else v) for k, v in h["where"].attrs.items()} if "where" in h else None)
+                        out = []
+                        h.visititems(lambda k, v: out.append((k, getattr(v, "shape", None))) if isinstance(v, h5py.Dataset) else None)
+                        print("  datasets:", out[:6])
+                        for k, _ in out[:2]:
+                            w = k.rsplit("/", 1)[0] + "/what"
+                            if w in h:
+                                print("  ", k, {a: (b.decode() if isinstance(b, bytes) else b) for a, b in h[w].attrs.items()})
+                    break
+    from PIL import Image
+    im = Image.open(io.BytesIO(s.get(BASE + pngs[-1], timeout=60).content))
+    print("png", pngs[-1].split("/")[-1], im.size, im.mode, "info keys", list(im.info)[:10])
+    a = np.asarray(im.convert("RGBA")).reshape(-1, 4)
+    u, c = np.unique(a, axis=0, return_counts=True)
+    print("distinct colours:", len(u), "top:", [tuple(int(x) for x in u[i]) + (int(c[i]),) for i in np.argsort(-c)[:14]])
     sys.exit(0)
 
 def ts(n):
