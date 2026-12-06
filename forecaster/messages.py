@@ -181,7 +181,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
         dots, word = R.REL[rel["level"]]
         out.append(f"🎯 כמה בטוחה התחזית ל{'מחר' if kind == 'evening' else 'היום'}: {word} {dots} - {e(rel['text'])}")
     if kind != "now":
-        lau = R.laundry(loc["outlook"], now if kind != "evening" else now.replace(hour=16))
+        lau = R.sun_laundry(loc["outlook"], now)       # evening (after sunset) = tomorrow only
         if lau:
             out.append(e(lau))
     if show_more and kind != "evening":

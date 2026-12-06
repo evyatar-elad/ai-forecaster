@@ -140,6 +140,9 @@ def sun_laundry(hourly, now, lat=32.08, lon=34.78):
     after_sunset = now.hour >= 12 and not is_day(now, lat, lon)
     today = None if after_sunset else day_info(0)
     tom = day_info(1)
+    shown = [x for x in (today, tom) if x]
+    if shown and all(x[0] == "כל היום" and x[1] == "אפשר לתלות" for x in shown):
+        return ""          # summer: sun all day and laundry fine - nothing worth saying
     def part(lab, info):
         return f"{lab} {info[0]}" if info[0] == "כמעט בלי שמש" else f"{lab} שמש {info[0]}"
     parts = ([part("היום", today)] if today else []) + ([part("מחר", tom)] if tom else [])
