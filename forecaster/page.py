@@ -239,9 +239,18 @@ def legend():
     return f'<div class="legend">{items}</div>'
 
 
-def rain_icon(key):
+def sun_peek(cloud, t):
+    """how much sun to draw behind a rain cloud: 0 none, 1 a little, 2 clear breaks.
+    From the models' cloud cover, daytime only (idea from the owner's mother, 6/12)."""
+    if cloud is None or t is None or not R.is_day(t + timedelta(minutes=30)):
+        return 0
+    return 2 if cloud < 50 else 1 if cloud < 75 else 0
+
+
+def rain_icon(key, sun=0):
     """graded rain icon (inline SVG): the same cloud with more and longer drops as the
-    rain gets stronger, so light and heavy never look alike (emoji did: 🌦 vs 🌧)."""
+    rain gets stronger, so light and heavy never look alike (emoji did: 🌦 vs 🌧).
+    sun 1/2: a small / bigger sun peeking behind the cloud (showers with sunny breaks)."""
     if key not in ("drizzle", "light", "moderate", "heavy", "violent"):
         return R.RAIN.get(key, ("", "", ""))[1]
     n, ln, cloud, w = {"drizzle": (2, 0, "#b8c2d0", 2.2), "light": (2, 4, "#a3afc0", 2.2),
@@ -253,7 +262,14 @@ def rain_icon(key):
     else:
         drops = "".join(f'<line x1="{x + 1.5}" y1="21" x2="{x - 0.5}" y2="{21 + ln}" stroke="#2a7fc8" '
                         f'stroke-width="{w}" stroke-linecap="round"/>' for x in xs)
-    return ('<svg class="ri" viewBox="0 0 32 32" aria-hidden="true">'
+    sunsvg = ""
+    if sun:
+        r = 5 if sun == 2 else 4
+        rays = "".join(f'<line x1="{24 + (r + 1.5) * c:.1f}" y1="{8 + (r + 1.5) * d:.1f}" x2="{24 + (r + 3.5) * c:.1f}" '
+                       f'y2="{8 + (r + 3.5) * d:.1f}" stroke="#f5a700" stroke-width="1.6" stroke-linecap="round"/>'
+                       for c, d in ((1, 0), (0.7, -0.7), (0, -1), (-0.7, -0.7), (0.7, 0.7))) if sun == 2 else ""
+        sunsvg = f'{rays}<circle cx="24" cy="8" r="{r}" fill="#ffc21a"/>'
+    return ('<svg class="ri" viewBox="0 0 32 32" aria-hidden="true">' + sunsvg +
             f'<path d="M9 18a5 5 0 0 1 .6-9.96A7 7 0 0 1 23 9.5 4.5 4.5 0 0 1 23.5 18.5H9z" fill="{cloud}"/>'
             f'{drops}</svg>')
 
@@ -263,7 +279,8 @@ def hour_cards(hours, now, until):
     cards = []
     for h in [x for x in hours if x["t"] < until]:
         k = h["show"]
-        icon = rain_icon(k) if k != "none" else R.hour_icon({"p": 0, "mm": 0, "cloud": h.get("cloud")}, h["t"])
+        icon = (rain_icon(k, sun_peek(h.get("cloud"), h["t"])) if k != "none"
+                else R.hour_icon({"p": 0, "mm": 0, "cloud": h.get("cloud")}, h["t"]))
         if h["src"] == "radar":
             lab = f'{"עכשיו" if h["t"] <= now else format(h["t"], "%H:%M")}-{h["end"]:%H:%M}'
             src = '<span class="src">📡</span>'
@@ -571,7 +588,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
             until = f" עד {T.fmt_window(win_today[0][0], win_today[0][1]).split('-')[1]}"
         pill = f'<span class="pill ok">🚲 עכשיו אפשר לרכוב{until}</span>'
     rkey = h0.get("show", "none")
-    icon = rain_icon(rkey) if rkey != "none" else R.hour_icon({"p": 0, "mm": 0, "cloud": h0.get("cloud")}, now)
+    icon = (rain_icon(rkey, sun_peek(h0.get("cloud"), now)) if rkey != "none"
+            else R.hour_icon({"p": 0, "mm": 0, "cloud": h0.get("cloud")}, now))
     feels = ""
     if h0.get("feels") is not None:
         feels = f"מרגיש {h0['feels']:.0f}°"

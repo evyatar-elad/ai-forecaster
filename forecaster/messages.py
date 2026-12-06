@@ -294,7 +294,7 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
         mins = max(5, round((t0 - now_ts) / 300) * 5)
         r = an["locations"][k0]["radar"] or {}
         end = (f", עד בערך {_local(r['stop']):%H:%M}" if r.get("stop")
-               else (f", כנראה עד {_hm(r['stop_model'])}" if r.get("stop_model") else ""))
+               else (f", כנראה עד {T.model_end(r['stop_model'], now)}" if T.model_end(r.get("stop_model"), now) else ""))
         ea, _ = T.start_range(t0, datetime.fromtimestamp(now_ts, config.TZ), r)
         soon = max(0, round((ea.timestamp() - now_ts) / 300) * 5)
         head = f"{word} {where} " + (f"כבר בדקות הקרובות" if soon < 8 else f"יכול להתחיל כבר בעוד כ-{soon} דק'")

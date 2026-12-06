@@ -6,7 +6,7 @@
 Each hour: rain key, on/off, chance (None for radar), temps, source."""
 from datetime import datetime, timedelta
 
-from . import render as R
+from . import config, render as R
 from .analysis import _local
 
 
@@ -253,8 +253,8 @@ def _now_core(rad, now):
                 end = f"אמור להיפסק בין {_local(rad['stop_early']):%H:%M} ל-{_local(rad['stop']):%H:%M}"
             else:
                 end = f"אמור להיפסק סביב {_local(rad['stop']):%H:%M}"
-        elif rad.get("stop_model"):
-            end = f"כנראה ימשיך עד סביב {rad['stop_model'][11:16]}"
+        elif model_end(rad.get("stop_model"), now):
+            end = f"כנראה ימשיך עד {model_end(rad['stop_model'], now)}"
         else:
             end = f"צפוי להימשך גם אחרי {hz:%H:%M}" if hz else "צפוי להימשך יותר משעתיים"
         return f"יורד עכשיו {w}. {end}"
@@ -263,8 +263,8 @@ def _now_core(rad, now):
         when = start_when(rad["start"], now, rad)
         if rad["stop"]:
             tail = f", עד סביב {_local(rad['stop']):%H:%M}"
-        elif rad.get("stop_model"):
-            tail = f", כנראה עד סביב {rad['stop_model'][11:16]}"
+        elif model_end(rad.get("stop_model"), now):
+            tail = f", כנראה עד {model_end(rad['stop_model'], now)}"
         else:
             tail = ""
         return f"{w} צפוי להתחיל {when}{tail}"
@@ -340,6 +340,21 @@ def _when(t, now):
         return f"{t:%H:%M}"
     day = "מחר" if dd == 1 else R.day_label(t, now).split(" · ")[0]
     return f"{day} ב-{t:%H:%M}"
+
+
+def model_end(iso, now, max_h=12):
+    """when the forecast (not the radar) says the rain stops: 'סביב 21:00' / 'מחר סביב 03:00',
+    or None when it is far away (6/12: an alert said "probably until 14:00" = 14:00 tomorrow)."""
+    if not iso:
+        return None
+    t = datetime.fromisoformat(iso).replace(tzinfo=config.TZ)
+    if (t - now).total_seconds() > max_h * 3600:
+        return None
+    w = _when(t, now)
+    if " ב-" in w:
+        d, hm = w.split(" ב-")
+        return f"{d} סביב {hm}"
+    return f"סביב {w}"
 
 
 def _at(t, now):
