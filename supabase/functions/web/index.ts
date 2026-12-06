@@ -205,7 +205,7 @@ Deno.serve(async (req) => {
       return json({ cfg, spent, users: (rows || []).filter((r: any) => !r.rec?.owner).map((r: any) => ({
         id: r.id, name: r.rec?.name || "", email: r.email || "", status: r.rec?.status || "",
         addr: r.rec?.addr || r.rec?.label || "", home: r.rec?.lat != null, region: r.rec?.region || "",
-        telegram: !!r.chat, page: r.page ? `u${r.page}` : null, qa_per_day: r.rec?.qa_per_day ?? cfg.qa_per_day,
+        telegram: !!r.chat, page: r.page ? `u${r.page}` : null, qa_per_day: r.rec?.qa_per_day ?? cfg.qa_per_day, sun: !!r.rec?.sun,
         qa_today: (used || []).filter((u: any) => u.pid === r.id && u.t >= ds).length,
         usd_month: Math.round((used || []).filter((u: any) => u.pid === r.id).reduce((a: number, u: any) => a + Number(u.usd || 0), 0) * 100) / 100,
       })) });
@@ -228,6 +228,10 @@ Deno.serve(async (req) => {
       const n = Math.round(Number(body.qa_per_day));
       if (!(n >= 0 && n <= 500)) return json({ error: "bad value" }, 400);
       await merge(id, { qa_per_day: n });
+      return json({ ok: true });
+    }
+    if (body.action === "admin_extra") {         // extra lines on this person's page (sun hours)
+      await merge(id, { sun: !!body.sun });
       return json({ ok: true });
     }
     if (body.action === "admin_home") {          // the owner sets someone's home by hand

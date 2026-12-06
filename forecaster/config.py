@@ -28,16 +28,21 @@ def region_of(lat, lon):
     return "jlm" if d_jlm < d_tlv else "dan"
 
 
+USER_EXTRAS = {}      # page key -> extra lines the owner turned on for that person (e.g. 'sun')
+
+
 def set_user_places(users):
     """add/refresh friends' homes: key 'u<chat id>' -> (label, lat, lon, region, elevation)."""
     for k in [k for k in LOCATIONS if k not in BASE_KEYS]:
         del LOCATIONS[k]
+    USER_EXTRAS.clear()
     for cid, u in (users or {}).items():
         if u.get("status") == "ok" and u.get("lat") is not None and not u.get("owner"):
             reg = u.get("region") or region_of(u["lat"], u["lon"])
             LOCATIONS[f"u{u.get('page') or cid}"] = (f"הבית של {u.get('name', '')}".strip()
                                     + (f" ({u['addr'][:40]})" if u.get("addr") else ""), round(u["lat"], 2),
                                     round(u["lon"], 2), reg, 780 if reg == "jlm" else 30)
+            USER_EXTRAS[f"u{u.get('page') or cid}"] = {x for x in ("sun",) if u.get(x)}
 
 # ---- Radar (RainViewer tiles, zoom 7 is the maximum of the free API) ----
 RADAR_ZOOM = 7

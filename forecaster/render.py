@@ -98,6 +98,43 @@ def laundry(outlook, now):
     return f"🧺 כביסה {lab}- תתייבש לאט (מעונן או לח)"
 
 
+def sun_line(hourly, now, lat=32.08, lon=34.78):
+    """WHEN the sun is out today and tomorrow (per-person extra): daylight hours with
+    little cloud and no rain, as ranges. After sunset only tomorrow.
+    -> '☀️ שמש: היום 10:00-13:00 · מחר 08:00-11:00, 14:00-16:00'"""
+    def ranges(day):
+        rows = rest_of_day(hourly or [], now, day)
+        if not rows:
+            return None
+        light, sunny = [], []
+        for h in rows:
+            t = datetime.fromisoformat(h["t"]).replace(tzinfo=config.TZ)
+            if not is_day(t + timedelta(minutes=30), lat, lon):
+                continue
+            light.append(t)
+            if (h.get("cloud") or 0) < 50 and (h.get("p") or 0) < 0.3:
+                sunny.append(t)
+        if not light:
+            return None
+        if not sunny:
+            return "כנראה בלי שמש"
+        if len(sunny) == len(light) and len(light) >= 4:
+            return "כמעט כל היום"
+        out, a, b = [], sunny[0], sunny[0]
+        for t in sunny[1:]:
+            if t - b == timedelta(hours=1):
+                b = t
+            else:
+                out.append((a, b)); a = b = t
+        out.append((a, b))
+        return ", ".join(f"{x:%H}:00-{y.hour + 1:02d}:00" for x, y in out)
+    after_sunset = now.hour >= 12 and not is_day(now, lat, lon)
+    today = None if after_sunset else ranges(0)
+    tom = ranges(1)
+    parts = ([f"היום {today}"] if today else []) + ([f"מחר {tom}"] if tom else [])
+    return ("☀️ שמש: " + " · ".join(parts)) if parts else ""
+
+
 def umbrella_word(p):
     """umbrella only (no riding advice) - for Telegram lines."""
     if p >= 60:
