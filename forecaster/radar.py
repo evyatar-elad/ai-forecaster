@@ -157,7 +157,14 @@ def point_series(grid: Grid, field_list, lat, lon, rad_km=config.NOWCAST_RADIUS_
             out.append((None, None))
             continue
         d = _disk(f, r, c, rad)
-        out.append((round(float(f[r, c]), 2), round(float(d.max()), 2)))
+        pk = getattr(grid, "point_km", 0)
+        if pk:
+            # radar with clutter holes (IMS close to the radar): a single pixel can be a hole
+            # inside rain, so the point = 75th percentile of the pixels within pk km
+            v = float(np.percentile(_disk(f, r, c, max(1, int(round(pk / grid.km_per_px)))), 75))
+        else:
+            v = float(f[r, c])
+        out.append((round(v, 2), round(float(d.max()), 2)))
     return out
 
 

@@ -50,6 +50,9 @@ class ImsGrid:
         self.w, self.h = int(where["xsize"]), int(where["ysize"])
         self.km_per_px = self.xscale / 1000
         self.z = None            # not web mercator (the live map overlay comes from RainViewer)
+        # close to the radar the clutter filter leaves zero-holes inside rain (seen over
+        # Tel Aviv, 9 km from Bet Dagan): read points over ~1.2 km, not one pixel
+        self.point_km = 1.2
 
     def xy(self, lat, lon):
         """azimuthal equidistant (spherical) metres from the radar."""

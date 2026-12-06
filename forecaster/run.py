@@ -55,6 +55,24 @@ def public_state(st):
     return {k: v for k, v in st.items() if k not in PRIVATE_STATE}
 
 
+def merge_radars(ims, rv):
+    """IMS has a blind strip north of Bet Dagan (over central Tel Aviv: zero-holes inside
+    rain, seen 6/12). Per place and per 10-minute step take the wetter of the two radars,
+    so a hole in one never reads as "dry". The raw IMS value stays in "ims_rate"."""
+    for key, loc in ims["locations"].items():
+        other = rv["locations"].get(key)
+        if not other:
+            continue
+        rv_by_t = {f["t"] // 600 * 600: f for f in other["past"] + other["future"]}
+        for f in loc["past"] + loc["future"]:
+            o = rv_by_t.get((f["t"] + 300) // 600 * 600)
+            if not o:
+                continue
+            f["ims_rate"] = f["rate"]
+            f["rate"] = max(f["rate"] or 0, o["rate"] or 0)
+            f["near"] = max(f["near"] or 0, o["near"] or 0)
+
+
 def append_log(name, rec, now):
     path = os.path.join(DATA, "log", f"{name}-{now:%Y-%m}.jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -251,6 +269,8 @@ class Bot:
                 msg = f"{e.__class__.__name__}: {e}"[:200]
                 print("IMS radar failed:", msg)
                 self.state["ims_radar_error"] = {"t": int(time.time()), "err": msg}
+        if r is not None and rv is not None:
+            merge_radars(r, rv)
         r = r or rv
         if r is None:
             return False
