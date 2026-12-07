@@ -310,11 +310,13 @@ def seg_rows(segs, now):
         use = daylit or pairs          # a long dry stretch: judge by its daylight hours, not the night
         cloud = sum(c for _, c in use) / len(use) if use else None
         mid = use[len(use) // 2][0] + timedelta(minutes=30) if use else sg["start"]
-        icon = (rain_icon(k, sun_peek(cloud, mid)) if k != "none"
+        mostly_day = len(daylit) >= max(2, len(pairs) / 2)     # one dawn hour in a night of rain: no sun
+        icon = (rain_icon(k, sun_peek(cloud, mid) if mostly_day else 0) if k != "none"
                 else R.hour_icon({"p": 0, "mm": 0, "cloud": cloud}, mid) if cloud is not None else rain_icon(k))
         b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
         c = chance_pill(sg["chance"], k) if k != "none" and sg["chance"] is not None else ""
-        sub = " · ".join(x for x in (c, e(" · ".join(sg["notes"]))) if x)
+        notes = ([T.SKY_WORDS[sg["sky"]]] if k == "none" and sg.get("sky") in T.SKY_WORDS else []) + sg["notes"]
+        sub = " · ".join(x for x in (c, e(" · ".join(notes))) if x)
         note = f'<span class="n">{sub}</span>' if sub else ""
         tt = ""
         if sg.get("tmin") is not None:
@@ -668,7 +670,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + legend() + '</section>')
 
     # ================= TOMORROW + DAYS AHEAD (second row) =================
-    tmr = T.segments(hours, day=1, now=now)
+    tmr = T.segments(hours, day=1, now=now, sky=True)
     if tmr:
         tday = now + timedelta(days=1)
         rows_t = R.rest_of_day(loc["outlook"], now, 1)

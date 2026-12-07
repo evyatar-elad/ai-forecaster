@@ -114,14 +114,27 @@ def ride_ok(h):
     return h["show"] == "none" and (h["chance"] is None or h["chance"] < 35)
 
 
-def segments(hours, day=None, now=None):
-    """merge consecutive hours with the same look."""
+def sky_of(h):
+    """dry hours on the page: 'sun' / 'part' (sun between clouds) / 'cloud' / 'night'."""
+    if not R.is_day(h["t"] + timedelta(minutes=30)):
+        return "night"
+    c = h.get("cloud")
+    return None if c is None else "sun" if c < 40 else "part" if c < 75 else "cloud"
+
+
+SKY_WORDS = {"sun": "שמש", "part": "שמש בין עננים", "cloud": "מעונן"}
+
+
+def segments(hours, day=None, now=None, sky=False):
+    """merge consecutive hours with the same look. sky=True (the page's rows): dry hours are also
+    split by sky, so the rows show when the sun is out, like the sun line above them (7/12)."""
     out = []
     for h in hours:
         if day is not None and (h["t"].date() - now.date()).days != day:
             continue
         key = (h["show"], h["on_off"] if h["show"] != "none" else False,
-               h["src"] == "radar" and h["show"] != "none")
+               h["src"] == "radar" and h["show"] != "none",
+               sky_of(h) if sky and h["show"] == "none" else None)
         if out and out[-1]["key"] == key and out[-1]["end"] == h["t"]:
             s = out[-1]
             s["end"] = h["end"]
@@ -134,7 +147,7 @@ def segments(hours, day=None, now=None):
                 s["notes"].append(h["note"])
             s["clouds"].append((h["t"], h.get("cloud")))
         else:
-            out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2],
+            out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2], "sky": key[3],
                         "start": h["t"], "end": h["end"],
                         "chance": h["chance"], "notes": [h["note"]] if h["note"] else [],
                         "tmin": h.get("temp"), "tmax": h.get("temp"), "clouds": [(h["t"], h.get("cloud"))]})
