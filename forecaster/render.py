@@ -104,22 +104,26 @@ def sun_laundry(hourly, now, lat=32.08, lon=34.78):
     -> '☀️ היום שמש 10:00-12:00 · מחר שמש כל היום. 🧺 כביסה היום: אפשר לתלות'"""
     def day_info(day):
         rows = rest_of_day(hourly or [], now, day)
-        light, sunny, rainy, humid = [], [], False, []
+        light, sunny, rainy, humid, clear = [], [], False, [], []
         for h in rows:
             t = datetime.fromisoformat(h["t"]).replace(tzinfo=config.TZ)
             if not is_day(t + timedelta(minutes=30), lat, lon):
                 continue
             light.append(t)
             rainy = rainy or (h.get("p") or 0) >= 0.4
-            if (h.get("cloud") or 0) < 50 and (h.get("p") or 0) < 0.3:
+            # up to 75% cloud the sun still comes out between the clouds (7/12: the forecaster said
+            # "sun between clouds" for 55-70% while the page showed only one sunny hour)
+            if (h.get("cloud") or 0) < 75 and (h.get("p") or 0) < 0.3:
                 sunny.append(t)
+                clear.append((h.get("cloud") or 0) < 40)
                 humid.append((h.get("rh") or 60) >= 85)
         if not light:
             return None
+        between = sunny and sum(clear) < len(clear) / 2      # mostly partly cloudy
         if not sunny:
             txt = "כמעט בלי שמש"
         elif len(sunny) == len(light) and len(light) >= 4:
-            txt = "כל היום"
+            txt = "כל היום" + (" (בין עננים)" if between else "")
         else:
             out, a, b = [], sunny[0], sunny[0]
             for t in sunny[1:]:
@@ -128,7 +132,7 @@ def sun_laundry(hourly, now, lat=32.08, lon=34.78):
                 else:
                     out.append((a, b)); a = b = t
             out.append((a, b))
-            txt = ", ".join(f"{x:%H}:00-{y.hour + 1:02d}:00" for x, y in out)
+            txt = ", ".join(f"{x:%H}:00-{y.hour + 1:02d}:00" for x, y in out) + (" (בין עננים)" if between else "")
         if rainy:
             dry = "לא לתלות בחוץ, צפוי גשם"
         elif len(sunny) >= 3 and not all(humid):

@@ -132,11 +132,12 @@ def segments(hours, day=None, now=None):
                 s["chance"] = max(s["chance"] or 0, h["chance"])
             if h["note"] and h["note"] not in s["notes"]:
                 s["notes"].append(h["note"])
+            s["clouds"].append(h.get("cloud"))
         else:
             out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2],
                         "start": h["t"], "end": h["end"],
                         "chance": h["chance"], "notes": [h["note"]] if h["note"] else [],
-                        "tmin": h.get("temp"), "tmax": h.get("temp")})
+                        "tmin": h.get("temp"), "tmax": h.get("temp"), "clouds": [h.get("cloud")]})
     return out
 
 

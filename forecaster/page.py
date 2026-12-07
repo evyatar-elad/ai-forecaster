@@ -305,7 +305,11 @@ def seg_rows(segs, now):
     out = []
     for sg in segs:
         k = sg["show"]
-        icon = rain_icon(k)
+        cl = [c for c in sg.get("clouds", []) if c is not None]
+        cloud = sum(cl) / len(cl) if cl else None
+        mid = sg["start"] + (sg["end"] - sg["start"]) / 2
+        icon = (rain_icon(k, sun_peek(cloud, mid)) if k != "none"
+                else R.hour_icon({"p": 0, "mm": 0, "cloud": cloud}, mid) if cloud is not None else rain_icon(k))
         b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
         c = chance_pill(sg["chance"], k) if k != "none" and sg["chance"] is not None else ""
         sub = " · ".join(x for x in (c, e(" · ".join(sg["notes"]))) if x)
