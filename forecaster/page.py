@@ -305,9 +305,11 @@ def seg_rows(segs, now):
     out = []
     for sg in segs:
         k = sg["show"]
-        cl = [c for c in sg.get("clouds", []) if c is not None]
-        cloud = sum(cl) / len(cl) if cl else None
-        mid = sg["start"] + (sg["end"] - sg["start"]) / 2
+        pairs = [(t, c) for t, c in sg.get("clouds", []) if c is not None]
+        daylit = [(t, c) for t, c in pairs if R.is_day(t + timedelta(minutes=30))]
+        use = daylit or pairs          # a long dry stretch: judge by its daylight hours, not the night
+        cloud = sum(c for _, c in use) / len(use) if use else None
+        mid = use[len(use) // 2][0] + timedelta(minutes=30) if use else sg["start"]
         icon = (rain_icon(k, sun_peek(cloud, mid)) if k != "none"
                 else R.hour_icon({"p": 0, "mm": 0, "cloud": cloud}, mid) if cloud is not None else rain_icon(k))
         b = "24:00" if sg["end"].hour == 0 and sg["end"].minute == 0 else f"{sg['end']:%H:%M}"
@@ -630,7 +632,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     if win_today:
         ride = (f'<div class="dayh">🚲 מתי לרכוב היום</div>{ride_bar(win_today, "עכשיו")}')
     _l = config.LOCATIONS.get(key)
-    lau = R.sun_laundry(loc["outlook"], now, _l[1], _l[2]) if _l else R.sun_laundry(loc["outlook"], now)
+    _ch = R.rain_chances(hours)
+    lau = (R.sun_laundry(loc["outlook"], now, _l[1], _l[2], chances=_ch) if _l
+           else R.sun_laundry(loc["outlook"], now, chances=_ch))
     A.append(f'<section class="card hero o1"><div class="place">📍 <span id="placeName">{e(title)}</span> · {R.day_label(now, now)} · '
              f'<span id="clock">{now:%H:%M}</span></div>'
              f'<div class="tempbig"><span class="deg">{deg}</span><span class="ic">{icon}</span>'

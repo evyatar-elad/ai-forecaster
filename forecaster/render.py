@@ -98,7 +98,23 @@ def laundry(outlook, now):
     return f"🧺 כביסה {lab}- תתייבש לאט (מעונן או לח)"
 
 
-def sun_laundry(hourly, now, lat=32.08, lon=34.78):
+def rain_chances(hours):
+    """the official timeline's rain chance per hour ('YYYY-MM-DDTHH' -> 0..1), so the sun line never
+    promises sun in an hour the rows below call rainy (7/12: 'sun 07:00' next to 'light rain 75%')."""
+    out = {}
+    for h in hours or []:
+        if h.get("show", "none") == "none":
+            continue
+        p = 1.0 if h.get("chance") is None else h["chance"] / 100
+        t = h["t"]
+        while t < h["end"]:
+            k = f"{t:%Y-%m-%dT%H}"
+            out[k] = max(out.get(k, 0), p)
+            t = t.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    return out
+
+
+def sun_laundry(hourly, now, lat=32.08, lon=34.78, chances=None):
     """One line for everyone: WHEN the sun is out today/tomorrow + whether to hang laundry
     (they go together: sun = laundry dries). Today until sunset, then only tomorrow. Summer days that are sunny all day stay short.
     -> '☀️ היום שמש 10:00-12:00 · מחר שמש כל היום. 🧺 כביסה היום: אפשר לתלות'"""
@@ -110,6 +126,7 @@ def sun_laundry(hourly, now, lat=32.08, lon=34.78):
             if not is_day(t + timedelta(minutes=30), lat, lon):
                 continue
             light.append(t)
+            h = dict(h, p=max(h.get("p") or 0, (chances or {}).get(h["t"][:13], 0)))
             rainy = rainy or (h.get("p") or 0) >= 0.4
             # up to 75% cloud the sun still comes out between the clouds (7/12: the forecaster said
             # "sun between clouds" for 55-70% while the page showed only one sunny hour)
