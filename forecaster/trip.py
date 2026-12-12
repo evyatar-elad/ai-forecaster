@@ -121,20 +121,29 @@ def forecast(s, g):
 def radar_points(s, pts):
     """RainViewer is global: the same nowcast as at home, for the places of the day.
     pts {q: (lat, lon)} -> {q: {raining, rate, start, stop, near_km, frame_t}}"""
-    if not pts:
-        return {}
-    lats = [p[0] for p in pts.values()]
-    lons = [p[1] for p in pts.values()]
-    box = {"lat_min": min(lats) - 0.35, "lat_max": max(lats) + 0.35,
-           "lon_min": min(lons) - 0.5, "lon_max": max(lons) + 0.5}
-    grid = radar.Grid(box=box)
+    out = {}
+    for q, (lat, lon) in pts.items():
+        # one small window per place (12/12: one combined box over places far apart - a day trip,
+        # or a name found in the wrong country - meant thousands of tiles and the runner ran out of memory)
+        box = {"lat_min": lat - 0.35, "lat_max": lat + 0.35, "lon_min": lon - 0.5, "lon_max": lon + 0.5}
+        grid = radar.Grid(box=box)
+        if (grid.tx1 - grid.tx0 + 1) * (grid.ty1 - grid.ty0 + 1) > 4:
+            continue
+        try:
+            out[q] = _radar_point(s, grid, lat, lon)
+        except Exception as ex:
+            print("trip radar point failed:", type(ex).__name__)
+    return out
+
+
+def _radar_point(s, grid, lat, lon):
     frames = radar.fetch_frames(grid, s)
     times = [t for t, _ in frames]
     rates = [radar.dbz_to_rate(d) for _, d in frames]
+    del frames
     _uv, fc = radar.nowcast(rates)
-    out = {}
     now = time.time()
-    for q, (lat, lon) in pts.items():
+    if True:
         past = radar.point_series(grid, rates, lat, lon)
         fut = radar.point_series(grid, list(fc), lat, lon)
         steps = [(times[-1], past[-1])] + [(times[-1] + (i + 1) * 600, p) for i, p in enumerate(fut)]
@@ -151,10 +160,9 @@ def radar_points(s, pts):
                 stop = steps[i][0]
                 break
         peak = max([rate] + [p[0] for _, p in steps[cur:]])
-        out[q] = {"raining": raining, "rate": round(rate, 1), "near": round(near, 1), "start": start,
-                  "stop": stop, "peak": round(peak, 1), "until": steps[-1][0], "frame_t": times[-1],
-                  "near_km": radar.nearest_rain_km(grid, rates[-1], lat, lon)}
-    return out
+        return {"raining": raining, "rate": round(rate, 1), "near": round(near, 1), "start": start,
+                "stop": stop, "peak": round(peak, 1), "until": steps[-1][0], "frame_t": times[-1],
+                "near_km": radar.nearest_rain_km(grid, rates[-1], lat, lon)}
 
 
 # ---------- one day at one place ----------
