@@ -72,6 +72,14 @@ def fill_near(radar_data):
                 f["filled"] = True
 
 
+def _rss_mb():
+    try:
+        with open("/proc/self/status") as f:
+            return next(int(l.split()[1]) // 1024 for l in f if l.startswith("VmRSS"))
+    except Exception:
+        return 0
+
+
 def merge_radars(ims, rv):
     """IMS has a blind strip north of Bet Dagan (over central Tel Aviv: zero-holes inside
     rain, seen 6/12). Per place and per 10-minute step take the wetter of the two radars,
@@ -991,8 +999,14 @@ class Bot:
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
         """run one step; on error log it to state (committed) and go on."""
+        t0 = time.time()
         try:
             return fn(*a, **kw)
+        finally:          # 12/12: two runs died after ~14 min (runner shutdown) - find the step
+            dt = time.time() - t0
+            mb = _rss_mb()
+            if dt > 20 or mb > 3000:
+                print(f"step {name}: {dt:.0f}s, memory {mb} MB")
         except Exception as ex:
             tb = traceback.format_exc()
             print(f"step {name} failed:\n{tb}")
@@ -1004,6 +1018,7 @@ class Bot:
 
     def tick(self):
         now = datetime.now(config.TZ)
+        print(f"tick {now:%H:%M}: memory {_rss_mb()} MB")
         new_models = self._safe("models", self.step_models, now)
         self._safe("outlook", self.step_outlook)
         if self.models is not None:
@@ -1012,8 +1027,10 @@ class Bot:
         self._safe("users", self.sync_users)
         self._safe("ims", self.step_ims, now)
         self._safe("rainbow", self.step_rainbow, now)
+        t0 = time.time()
         try:                         # no traceback: it could hold the trip's coordinates (public logs/state)
             self.step_trip(now)
+            print(f"step trip: {time.time() - t0:.0f}s, memory {_rss_mb()} MB")
         except Exception as ex:
             print("step trip failed:", type(ex).__name__)
             self.state["trip_error"] = {"t": int(time.time()), "err": type(ex).__name__}
