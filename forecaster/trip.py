@@ -368,10 +368,7 @@ def build(plan, fcs, geo, radar_now, ai_days, now_il):
                      + (' <span class="mute">(רחוק - עוד יכול להשתנות)</span>' if far else "")
                      + f'</summary>{"".join(rows)}</details>')
         texts[d.isoformat()] = f"✈️ <b>{_e(title)}</b>\n\n" + "\n\n".join(tlines)
-    main = next((g for q, lab, k in places_on(plan, max(today, a)) if k == "main" for g in [geo.get(q)] if g), None)
-    mp = (f'<div id="tripMap" data-lat="{main["lat"]:.3f}" data-lon="{main["lon"]:.3f}" style="height:320px;border-radius:12px"></div>'
-          '<p class="mute">מכ"ם חי מעל העיר (RainViewer). כחול = גשם או שלג.</p>') if main else ""
     html = (f'<section class="card"><h2>✈️ הטיול ({a.day}/{a.month}-{b.day}/{b.month})</h2>'
             '<p class="mute">תחזית לכל יום לפי המקום שבו תהיה. טיולי יום מופיעים בכל הימים שבהם הם אפשריים. '
-            f'עודכן {now_il:%H:%M} (שעון ישראל).</p>{mp}</section>' + "".join(cards))
+            f'עודכן {now_il:%H:%M} (שעון ישראל).</p></section>' + "".join(cards))
     return html, texts
