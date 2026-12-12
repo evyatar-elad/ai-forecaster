@@ -15,7 +15,7 @@ jobs:
           except Exception as e: print(type(e).__name__, str(e)[:300])"
       - uses: actions/checkout@v4
       - run: |
-          pip install -q requests certifi numpy
+          pip install -q -r requirements.txt
           python3 -c "
           import requests
           from forecaster import ims_radar
