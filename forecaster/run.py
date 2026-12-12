@@ -810,11 +810,16 @@ class Bot:
             return
         s = self.s
         qs = {q for st in plan for q, _l in [st["city"]] + st["side"]}
-        for q in qs:
-            try:
-                TRIP.geocode(s, q, T_["geo"])
-            except Exception as ex:
-                print("trip geocode failed")     # no place names: the Actions logs are public
+        prev = None
+        for st in sorted(plan, key=lambda x: x["a"]):        # each city near the previous one,
+            for q, near in [(st["city"][0], prev)] + [(x[0], "base") for x in st["side"]]:   # day trips near their base
+                anchor = prev if near is prev else T_["geo"].get(st["city"][0])
+                anchor = (anchor["lat"], anchor["lon"]) if anchor else None
+                try:
+                    TRIP.geocode(s, q, T_["geo"], near=anchor, day_trip=near == "base")
+                except Exception:
+                    print("trip geocode failed")     # no place names: the Actions logs are public
+            prev = T_["geo"].get(st["city"][0])
         changed = False
         if t - T_["fc_t"] > 3 * 3600:
             for q in qs:

@@ -95,14 +95,27 @@ def active(plan, today):
 
 
 # ---------- data ----------
-def geocode(s, q, cache):
+def _km(a, b, c, d):
+    r = math.pi / 180
+    x = (d - b) * r * math.cos((a + c) / 2 * r)
+    return 6371 * math.hypot(x, (c - a) * r)
+
+
+def geocode(s, q, cache, near=None, day_trip=False):
+    """12/12: "Bamberg" came back as Bamberg, South Carolina. A day trip = the same-name place
+    closest to its base (near). A base city = the search's first (biggest) result, unless it is
+    over 1,500 km from the previous city (then the closest one)."""
     if q in cache:
         return cache[q]
-    r = s.get(GEO, params={"name": q, "count": 1, "language": "en", "format": "json"}, timeout=30)
+    r = s.get(GEO, params={"name": q, "count": 10, "language": "en", "format": "json"}, timeout=30)
     r.raise_for_status()
-    res = (r.json().get("results") or [None])[0]
-    if not res:
+    found = r.json().get("results") or []
+    if not found:
         raise RuntimeError("place not found")
+    dist = (lambda x: _km(near[0], near[1], x["latitude"], x["longitude"])) if near else None
+    res = found[0]
+    if near and (day_trip or dist(res) > 1500):
+        res = min(found, key=dist)
     cache[q] = {"lat": res["latitude"], "lon": res["longitude"], "elev": res.get("elevation"),
                 "tz": res.get("timezone") or "Europe/Berlin"}
     return cache[q]
