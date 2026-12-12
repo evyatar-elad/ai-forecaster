@@ -32,12 +32,33 @@ def enabled():
     return bool(os.environ.get("IMS_DATA_USER") and os.environ.get("IMS_DATA_PASS"))
 
 
+# 12/12: the server sends only its own certificate, without the intermediate (RapidSSL TLS RSA CA G1),
+# so Python cannot build the chain (browsers fetch it themselves). We add that intermediate, from
+# DigiCert, to the trusted bundle. Verification stays on: it must still chain to a DigiCert root.
+INTERMEDIATE = "http://cacerts.rapidssl.com/RapidSSLTLSRSACAG1.crt"
+
+
+def _bundle():
+    import certifi, ssl, tempfile
+    path = os.path.join(tempfile.gettempdir(), "ims_ca_bundle.pem")
+    if not os.path.exists(path):
+        der = requests.get(INTERMEDIATE, timeout=30).content
+        pem = ssl.DER_cert_to_PEM_cert(der) if not der.startswith(b"-----") else der.decode()
+        with open(certifi.where()) as f, open(path, "w") as g:
+            g.write(f.read() + "\n" + pem)
+    return path
+
+
 def _s():
     global _session
     if _session is None:
         from requests_ntlm import HttpNtlmAuth
         _session = requests.Session()
         _session.auth = HttpNtlmAuth(os.environ["IMS_DATA_USER"], os.environ["IMS_DATA_PASS"])
+        try:
+            _session.verify = _bundle()
+        except Exception as ex:
+            print("IMS CA bundle failed:", type(ex).__name__)
     return _session
 
 

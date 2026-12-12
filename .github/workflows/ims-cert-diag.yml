@@ -13,3 +13,12 @@ jobs:
           import requests
           try: print(requests.get('https://$H/ims/', timeout=30).status_code)
           except Exception as e: print(type(e).__name__, str(e)[:300])"
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q requests certifi
+          python3 -c "
+          import requests
+          from forecaster import ims_radar
+          b = ims_radar._bundle()
+          r = requests.get('https://data.israel-meteo-service.org/ims/', verify=b, timeout=30)
+          print('with the intermediate:', r.status_code)"
