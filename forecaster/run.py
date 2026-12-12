@@ -1002,11 +1002,6 @@ class Bot:
         t0 = time.time()
         try:
             return fn(*a, **kw)
-        finally:          # 12/12: two runs died after ~14 min (runner shutdown) - find the step
-            dt = time.time() - t0
-            mb = _rss_mb()
-            if dt > 20 or mb > 3000:
-                print(f"step {name}: {dt:.0f}s, memory {mb} MB")
         except Exception as ex:
             tb = traceback.format_exc()
             print(f"step {name} failed:\n{tb}")
@@ -1015,6 +1010,11 @@ class Bot:
                          "tb": tb[-1500:]})
             del errs[:-20]
             return None
+        finally:          # 12/12: two runs died after ~14 min (runner shutdown) - find the step
+            dt = time.time() - t0
+            mb = _rss_mb()
+            if dt > 20 or mb > 3000:
+                print(f"step {name}: {dt:.0f}s, memory {mb} MB")
 
     def tick(self):
         now = datetime.now(config.TZ)
