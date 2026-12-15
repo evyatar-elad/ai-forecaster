@@ -104,6 +104,10 @@ def main():
                    for p, ts in re.findall(r'(?i)href="(/ims/IMS_RADAR_RAW/iltlv\.(\d{14})\.PVOL\.[^"]+)"', page))
     print("PVOL files listed:", len(files), "wet spells:", {k: len(v) for k, v in wet.items()})
     if not files:
+        names = re.findall(r'(?i)href="([^"?#]+)"', page)
+        kinds = sorted({re.sub(r"\d{8,}", "#", n.split("/")[-1]) for n in names})
+        print("names:", len(names), "kinds:", kinds[:30])
+        print("examples with VOL:", [n.split("/")[-1] for n in names if "VOL" in n.upper()][:5])
         return
     # the strongest spells first, a spread over points, one PVOL file per spell (scan ~5 min before the gauge's end)
     want = []
