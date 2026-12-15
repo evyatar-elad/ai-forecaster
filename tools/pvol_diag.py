@@ -19,7 +19,7 @@ from forecaster import config, ims_radar
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 IL = timezone(timedelta(hours=2))
 WET = 0.2            # mm in 10 minutes = the gauge says rain
-MAX_FILES = 70       # PVOL files are big: keep the run short
+MAX_FILES = 24       # PVOL files are big and slow to fetch: keep the run short
 
 
 def dbz_to_rate(z):
@@ -122,11 +122,17 @@ def main():
             continue
         if f[1] not in done:
             try:
-                done[f[1]] = read_points(s.get(ims_radar.BASE + f[1], timeout=180).content, pts)
+                import time as _t
+                t0 = _t.time()
+                raw = s.get(ims_radar.BASE + f[1], timeout=300).content
+                done[f[1]] = read_points(raw, pts)
+                print(f"file {len(done)}: {len(raw) // 1e6:.0f} MB, {_t.time() - t0:.0f}s", flush=True)
             except Exception as ex:
-                print("read failed:", type(ex).__name__)
+                print("read failed:", type(ex).__name__, flush=True)
                 continue
         for q in ([p, "home"] if p == "ta_coast" else [p]):
+            print(f"  {datetime.fromtimestamp(t, IL):%d/%m %H:%M} {q} gauge {wet[gauge_key[q]].get(t, 0) * 6:.1f} mm/h | "
+                  + " ".join(f"{el}°:{v}/{n}" for el, _h, v, n in done[f[1]].get(q, [])), flush=True)
             g = wet[gauge_key[q]][t] * 6 if gauge_key[q] in wet else wet[p][t] * 6
             for el, hkm, v, near in done[f[1]].get(q, []):
                 res[q][el].append((hkm, g, v, near))
