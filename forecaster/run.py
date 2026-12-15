@@ -80,23 +80,46 @@ def _rss_mb():
         return 0
 
 
-def merge_radars(ims, rv):
-    """IMS has a blind strip north of Bet Dagan (over central Tel Aviv: zero-holes inside
-    rain, seen 6/12). Per place and per 10-minute step take the wetter of the two radars,
-    so a hole in one never reads as "dry". The raw IMS value stays in "ims_rate"."""
+def scale_radar(r, f):
+    """apply a learned intensity correction (gauge / radar) to one radar's places."""
+    if not r or not f or f == 1:
+        return
+    for loc in r["locations"].values():
+        for x in loc["past"] + loc["future"]:
+            x["rate"] = round((x["rate"] or 0) * f, 2)
+            x["near"] = round((x["near"] or 0) * f, 2)
+        loc["max15"] = round((loc.get("max15") or 0) * f, 2)
+
+
+def merge_radars(ims, rv, f_ims=1.0, f_rv=1.0):
+    """Two radars, each with its own learned intensity correction (13/12 mid-check: IMS 1.46,
+    RainViewer 2.28 - one factor for both under-read RainViewer's rain).
+    - Tel Aviv area: per place and 10-minute step the wetter of the two (the IMS blind strip
+      over central Tel Aviv reads 0 inside rain).
+    - Jerusalem: RainViewer only - the IMS 0.3-degree scan is blocked by the Judean hills
+      (0 hits out of 179 wet 10-minute spells at Givat Ram, 6-13/12).
+    Steps are matched to the nearest RainViewer step in time (not by rounding), so the
+    current moment is never left without RainViewer's value. Raw IMS stays in ims_rate/ims_near."""
     for key, loc in ims["locations"].items():
         other = rv["locations"].get(key)
         if not other:
             continue
-        rv_by_t = {f["t"] // 600 * 600: f for f in other["past"] + other["future"]}
+        jlm = key in config.LOCATIONS and config.LOCATIONS[key][3] == "jlm"
+        osteps = other["past"] + other["future"]
         for f in loc["past"] + loc["future"]:
-            o = rv_by_t.get((f["t"] + 300) // 600 * 600)
-            if not o:
+            f["ims_rate"], f["ims_near"] = f["rate"], f["near"]
+            o = min(osteps, key=lambda x: abs(x["t"] - f["t"])) if osteps else None
+            if o is not None and abs(o["t"] - f["t"]) > 420:
+                o = None
+            a, an = (f["rate"] or 0) * f_ims, (f["near"] or 0) * f_ims
+            if o is None:
+                f["rate"], f["near"] = (0.0, 0.0) if jlm else (round(a, 2), round(an, 2))
                 continue
-            f["ims_rate"] = f["rate"]
-            f["rate"] = max(f["rate"] or 0, o["rate"] or 0)
-            f["near"] = max(f["near"] or 0, o["near"] or 0)
-
+            b, bn = (o["rate"] or 0) * f_rv, (o["near"] or 0) * f_rv
+            f["rate"], f["near"] = (round(b, 2), round(bn, 2)) if jlm else (round(max(a, b), 2), round(max(an, bn), 2))
+        loc["max15"] = round(max((loc.get("max15") or 0) * f_ims, (other.get("max15") or 0) * f_rv), 2)
+        if jlm:
+            loc["nearest_km"], loc["approach"] = other.get("nearest_km"), other.get("approach")
 
 def append_log(name, rec, now):
     path = os.path.join(DATA, "log", f"{name}-{now:%Y-%m}.jsonl")
@@ -297,8 +320,11 @@ class Bot:
                 msg = f"{e.__class__.__name__}: {e}"[:200]
                 print("IMS radar failed:", msg)
                 self.state["ims_radar_error"] = {"t": int(time.time()), "err": msg}
+        f_ims, f_rv = self.radar_factors()
         if r is not None and rv is not None:
-            merge_radars(r, rv)
+            merge_radars(r, rv, f_ims, f_rv)
+        elif rv is not None:
+            scale_radar(rv, f_rv)
         r = r or rv
         if r is None:
             return False
@@ -313,6 +339,9 @@ class Bot:
         for k, loc in self.radar["locations"].items():
             p = loc["past"][-1]
             rec[k] = [p["rate"], p["near"]]
+        hp = self.radar["locations"].get("home", {}).get("past", [{}])[-1]
+        if "ims_rate" in hp:                          # IMS alone above the home (blind-strip count)
+            rec["ims_home"] = [hp["ims_rate"], hp.get("ims_near")]
         if self.radar.get("gauges"):
             rec["gauges"] = self.radar["gauges"]      # radar above each IMS station (station id -> mm/h)
             rec["gauges_fc"] = self.radar.get("gauges_fc")   # our nowcast there for +30/+60 min
@@ -655,7 +684,7 @@ class Bot:
         self.save_users()
         self._safe("radar", self.step_radar)        # radar for the new point right away
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims,
-                        None, self.radar_factor())
+                        None, None)
         if an:
             self.an = an
         key = self.ukey(cid)
@@ -868,6 +897,17 @@ class Bot:
             T_["html_t"] = t
             T_["shown"] = True
 
+    def radar_factors(self):
+        """(IMS, RainViewer) learned corrections, each from its own gauge comparison (5+ wet hours, 1-4)."""
+        v = self.verify or {}
+        def ok(rb):
+            r = (rb or {}).get("ratio")
+            return max(1.0, min(4.0, r)) if r and (rb or {}).get("hours", 0) >= 5 else 1.0
+        main = v.get("radar") or {}
+        f_ims = ok(main) if main.get("src") == "ims" else 1.0
+        f_rv = ok(v.get("radar_rv") or (main if main.get("src", "rv") == "rv" else None))
+        return f_ims, f_rv
+
     def radar_factor(self):
         """learned radar correction (gauge / radar), used only with 5+ wet hours, kept in 1-4."""
         v = self.verify or {}
@@ -892,7 +932,7 @@ class Bot:
                                "radar_near": rad.get("near"), "radar_max15": rad.get("max15")}, now)
         # rebuild the analysis with the report, then answer with the corrected picture
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, st["report"],
-                        self.radar_factor())
+                        None)
         if an:
             self.an = an
 
@@ -1041,7 +1081,7 @@ class Bot:
             self.state["trip_error"] = {"t": int(time.time()), "err": type(ex).__name__}
         self._safe("verify", self.step_verify)
         an = self._safe("analysis", analysis.build, self.models, self.radar, now, self.ims, self.state.get("report"),
-                        self.radar_factor())
+                        None)
         if an:
             self.an = an
         self._safe("commands", self.handle_commands, now)

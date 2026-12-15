@@ -209,6 +209,11 @@ def radar_compare(data_dir, start=None):
         "disagree": {"n", "rv", "rb"}, "wet": n}"""
     if not start:
         return None
+    # every source scored over the same period: from the first IMS record (6/12), else RainViewer
+    # and Rainbow carry extra days and look better than they are (13/12 mid-check)
+    first_ims = next((r["t"] for r in _jsonl(data_dir, "radar") if r.get("src") == "ims"), None)
+    if first_ims:
+        start = max(start, first_ims)
     gauge = {}                         # (sid, end-of-interval ts) -> mm
     for r in _jsonl(data_dir, "ims"):
         for sid, k in GAUGE_KEYS.items():
@@ -278,7 +283,7 @@ def radar_compare(data_dir, start=None):
         if r["t"] < start - 3600 or not r.get("home"):
             continue
         if r.get("src") == "ims":
-            home_ims[r["t"] // 600 * 600] = r["home"][0]
+            home_ims[r["t"] // 600 * 600] = (r.get("ims_home") or r["home"])[0]   # raw IMS, not the merge
             if r.get("rv_home"):
                 home_rv[r.get("rv_t", r["t"]) // 600 * 600] = r["rv_home"][0]
         else:
