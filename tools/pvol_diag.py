@@ -131,9 +131,9 @@ def main():
                 print("read failed:", type(ex).__name__, flush=True)
                 continue
         for q in ([p, "home"] if p == "ta_coast" else [p]):
-            print(f"  {datetime.fromtimestamp(t, IL):%d/%m %H:%M} {q} gauge {wet[gauge_key[q]].get(t, 0) * 6:.1f} mm/h | "
+            print(f"  {datetime.fromtimestamp(t, IL):%d/%m %H:%M} {q} gauge {wet[q].get(t, 0) * 6:.1f} mm/h | "
                   + " ".join(f"{el}°:{v}/{n}" for el, _h, v, n in done[f[1]].get(q, [])), flush=True)
-            g = wet[gauge_key[q]][t] * 6 if gauge_key[q] in wet else wet[p][t] * 6
+            g = wet[q].get(t, 0) * 6          # wet is keyed by point name
             for el, hkm, v, near in done[f[1]].get(q, []):
                 res[q][el].append((hkm, g, v, near))
     print("files read:", len(done))
