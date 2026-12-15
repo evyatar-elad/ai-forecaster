@@ -1,0 +1,17 @@
+name: pvol-diag
+# Experiment: do higher elevations of the IMS volume scan see the rain the 0.3-degree PPI misses
+# (Jerusalem, central Tel Aviv)? Prints times, elevations and mm/h only.
+on: { workflow_dispatch: {} }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - env:
+          IMS_DATA_USER: ${{ secrets.IMS_DATA_USER }}
+          IMS_DATA_PASS: ${{ secrets.IMS_DATA_PASS }}
+        run: python tools/pvol_diag.py
