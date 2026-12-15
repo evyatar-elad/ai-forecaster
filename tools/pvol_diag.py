@@ -100,8 +100,9 @@ def main():
                         wet[p][t] = v[1]
     s = ims_radar._s()
     page = s.get(ims_radar.BASE + "/ims/IMS_RADAR_RAW/", timeout=90).text
-    files = sorted((datetime.strptime(ts, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc).timestamp(), p)
-                   for p, ts in re.findall(r'(?i)href="(/ims/IMS_RADAR_RAW/iltlv\.(\d{14})\.PVOL\.[^"]+)"', page))
+    # names like iltlv.20261111T001258Z.PVOL.h5
+    files = sorted((datetime.strptime(ts, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).timestamp(), p)
+                   for p, ts in re.findall(r'(?i)href="(/ims/IMS_RADAR_RAW/iltlv\.(\d{8}T\d{6}Z)\.PVOL\.h5)"', page))
     print("PVOL files listed:", len(files), "wet spells:", {k: len(v) for k, v in wet.items()})
     if not files:
         names = re.findall(r'(?i)href="([^"?#]+)"', page)
