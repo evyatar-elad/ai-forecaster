@@ -43,7 +43,6 @@ def build(path, an, fc, now, key="home", outlook_days=None):
             continue
         p = r.get("p_wet")
         days.append({"date": r["date"], "max": r["temperature_2m_max"], "min": r["temperature_2m_min"],
-                     "feels_max": r.get("apparent_temperature_max"), "feels_min": r.get("apparent_temperature_min"),
                      "chance": None if p is None else round(p * 100), "rain_mm": r.get("precipitation_sum"),
                      "gust_kmh": r.get("wind_gusts_10m_max"), "text": texts.get(r["date"], "")})
     out = {

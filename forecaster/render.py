@@ -320,7 +320,7 @@ def rule_forecast(an, now):
         # the rest of today, until midnight
         nxt = [h for h in an["locations"][key]["outlook"] if h["t"][:10] == now.strftime("%Y-%m-%d")] \
             or an["locations"][key]["outlook"][:1]
-        feels = [h["feels"] for h in nxt if h["feels"] is not None]
+        feels = [h.get("feels_at", h["feels"]) for h in nxt if h.get("feels_at", h["feels"]) is not None]
         pmax = max((h["p"] for h in nxt), default=0)
         gust = max((h["gust"] or 0 for h in nxt), default=0)
         return wear_rules(min(feels) if feels else None, pmax, gust)
@@ -337,7 +337,7 @@ def wear_tomorrow(an, key, now):
     hrs = [h for h in an["locations"][key]["outlook"] if h["t"][:10] == day]
     if not hrs:
         return {}
-    feels = [h["feels"] for h in hrs if h["feels"] is not None]
+    feels = [h.get("feels_at", h["feels"]) for h in hrs if h.get("feels_at", h["feels"]) is not None]
     return wear_rules(min(feels) if feels else None, max(h["p"] for h in hrs),
                       max((h["gust"] or 0) for h in hrs))
 

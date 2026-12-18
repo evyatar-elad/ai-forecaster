@@ -37,10 +37,69 @@ def hourly_outlook(hours, now):
         out.append({
             "t": row["t"], "p": round(p, 2), "mm": round(inten, 1),
             "p_heavy": (ens or {}).get("p4"), "cls": k, "cls_he": he,
-            "temp": row["temp"], "feels": row["feels"], "wind": row["wind"],
+            "temp": row["temp"], "feels": feels_like(row["temp"], row.get("rh"), row["wind"]), "wind": row["wind"],
+            "feels_at": row["feels"],          # the models' apparent temperature: the clothing rules were tuned on it
             "gust": row["gust"], "cloud": row["cloud"], "rh": row.get("rh"), "models": row["precip"],
         })
     return out
+
+
+FIX_HOURS = 6          # the station-vs-model gap fades out over this many hours
+
+
+def feels_like(t, rh, wind_kmh):
+    """18/12: "feels like" the way weather apps and stations show it: wind chill (NWS) when cold
+    and windy, heat index when hot and humid, else the temperature. Open-Meteo's apparent
+    temperature (Steadman) sits ~2.5° below the air even in still, cool air - Jerusalem showed
+    4° while the roof station there said 7.6°."""
+    if t is None:
+        return None
+    wind_kmh = wind_kmh or 0.0
+    if t <= 10 and wind_kmh > 4.8:
+        v = wind_kmh ** 0.16
+        return round(min(t, 13.12 + 0.6215 * t - 11.37 * v + 0.3965 * t * v), 1)
+    if t >= 27 and rh is not None and rh >= 40:
+        f = t * 9 / 5 + 32
+        hi = (-42.379 + 2.04901523 * f + 10.14333127 * rh - 0.22475541 * f * rh - 6.83783e-3 * f * f
+              - 5.481717e-2 * rh * rh + 1.22874e-3 * f * f * rh + 8.5282e-4 * f * rh * rh - 1.99e-6 * f * f * rh * rh)
+        return round(max(t, (hi - 32) * 5 / 9), 1)
+    return round(t, 1)
+
+
+def fix_with_station(ol, obs, now, max_age_min=75):
+    """18/12: the models run ~2° cold on clear nights and their 10 m wind is too strong in town,
+    so "feels like" came out 3-4° too cold (Jerusalem 4° vs 7.7° measured). The nearest IMS
+    station's temperature and wind replace the model's for now, and the gap fades over
+    FIX_HOURS (feels_like is recomputed from the fixed temperature and wind). Changes the rows
+    in place; keeps the uncorrected values in temp_model/feels_model."""
+    if not ol or not obs or obs.get("temp") is None:
+        return None
+    try:
+        t_obs = datetime.fromisoformat(obs["time"])
+    except (TypeError, ValueError):
+        return None
+    if t_obs.tzinfo is None:
+        t_obs = t_obs.replace(tzinfo=now.tzinfo)
+    if (now - t_obs).total_seconds() > max_age_min * 60:
+        return None
+    r0 = ol[0]
+    if r0.get("temp") is None:
+        return None
+    d_t = obs["temp"] - r0["temp"]
+    d_w = (obs["wind"] * 3.6 - r0["wind"]) if obs.get("wind") is not None and r0.get("wind") is not None else 0.0
+    for row in ol:
+        h = max(0.0, (datetime.fromisoformat(row["t"]).replace(tzinfo=now.tzinfo) - now).total_seconds() / 3600)
+        w = max(0.0, 1 - h / FIX_HOURS) if h > 0 else 1.0
+        if w <= 0 or row.get("temp") is None:
+            continue
+        row["temp_model"], row["feels_model"] = row["temp"], row.get("feels")
+        if row.get("feels_at") is not None:             # the clothing scale moves with the temperature fix
+            row["feels_at"] = round(row["feels_at"] + d_t * w, 1)
+        row["temp"] = round(row["temp"] + d_t * w, 1)
+        row["wind"] = round(max(0.0, (row.get("wind") or 0.0) + d_w * w), 1)
+        row["feels"] = feels_like(row["temp"], row.get("rh"), row["wind"])
+        row["fix"] = round(d_t * w, 1)
+    return {"d_temp": round(d_t, 1), "d_wind": round(d_w, 1)}
 
 
 def radar_now(loc_radar, outlook=None, obs=None):
@@ -135,7 +194,7 @@ def advice(outlook, rnow, hours=12):
     pmax = max(h["p"] for h in nxt)
     heavy = max((h["p_heavy"] or 0) for h in nxt)
     mm_max = max(h["mm"] for h in nxt)
-    feels = [h["feels"] for h in nxt if h["feels"] is not None]
+    feels = [h.get("feels_at", h["feels"]) for h in nxt if h.get("feels_at", h["feels"]) is not None]
     fmin = min(feels) if feels else None
     gust = max((h["gust"] or 0) for h in nxt)
     if rnow and rnow["raining"]:
@@ -196,8 +255,9 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
     outlooks = {}
     for k, (name, *_rest) in config.LOCATIONS.items():
         ol = hourly_outlook(models_data["hours"][k], now) if models_data and k in models_data["hours"] else []
-        outlooks[k] = ol
         obs = ((ims_data or {}).get("obs") or {}).get(k)
+        fix = fix_with_station(ol, obs, now)
+        outlooks[k] = ol
         rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
         if rn and radar_factor:
             rn["rate"] = round(rn["rate"] * radar_factor, 1)
@@ -218,7 +278,7 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
             key = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:00")
             yest = next((r["temp"] for r in models_data["hours"].get(k, []) if r["t"] == key), None)
         res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs, "yesterday": yest,
-                               "outlook": ol[:48], "advice": advice(ol, rn)}
+                               "outlook": ol[:48], "advice": advice(ol, rn), "fix": fix}
     res["_radar_loc"] = radar_data["locations"] if radar_data else {}
     for reg in config.REGIONS:
         roll = region_rollup(outlooks, reg) if models_data else []

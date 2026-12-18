@@ -359,6 +359,41 @@ class Bot:
             rec["regions"][reg] = [[h["t"][5:13], h["p"], h["mm"], h["models"]] for h in r["outlook"][:36]]
         append_log("fc", rec, now)
 
+    def log_temp(self, now):
+        """18/12, once an hour: model vs station temperature and "feels like" (did the station fix
+        help?), and the 02ws (Yerushamayim) Jerusalem roof station + their forecast, as a yardstick.
+        Numbers only. Reviewed after a week (25/12)."""
+        hk = now.strftime("%Y-%m-%dT%H")
+        if self.state.get("temp_log_h") == hk or not self.an:
+            return
+        self.state["temp_log_h"] = hk
+        rec = {"t": int(now.timestamp()), "loc": {}}
+        for k in config.BASE_KEYS:
+            loc = self.an["locations"].get(k) or {}
+            ol, obs = loc.get("outlook") or [], loc.get("obs") or {}
+            if not ol:
+                continue
+            r0 = ol[0]
+            ahead = {str(n): ol[n]["temp"] for n in (3, 6, 12) if len(ol) > n}
+            rec["loc"][k] = {"model": [r0.get("temp_model", r0["temp"]), r0.get("feels_model", r0.get("feels")), r0.get("wind")],
+                             "shown": [r0["temp"], r0.get("feels")], "ahead": ahead,
+                             "station": [obs.get("time"), obs.get("temp"), obs.get("wind"), obs.get("rh")]}
+        try:
+            j = requests.get("https://v2013.02ws.co.il/02wsjson.txt", timeout=20,
+                             headers={"User-Agent": "personal-forecaster (comparison, hourly)"}).json()["jws"]
+            c, fl = j.get("current") or {}, j.get("feelslike") or {}
+            fh = {}
+            for h in j.get("forecastHours") or []:
+                dt = (int(h["currentDateTime"]) - now.timestamp()) / 3600
+                for n in (3, 6, 12):
+                    if abs(dt - n) < 0.5:
+                        fh[str(n)] = float(h["temp"])
+            rec["ws02"] = {"time": c.get("time"), "temp": float(c["temp"]), "feels": float(fl.get("value")),
+                           "wind": float(c.get("windspd10min") or 0), "ahead": fh}
+        except Exception as ex:
+            rec["ws02_err"] = type(ex).__name__
+        append_log("temp", rec, now)
+
     def want_ai(self, now):
         st = self.state
         today = now.strftime("%Y-%m-%d")
@@ -1091,6 +1126,7 @@ class Bot:
             self._safe("log_obs", self.log_obs, now)
         if new_models and self.an:
             self._safe("log_fc", self.log_fc, now)
+        self._safe("log_temp", self.log_temp, now)
         reason = "forced" if self.state.pop("force_ai", False) else self._safe("want_ai", self.want_ai, now)
         if reason:
             self._safe("ai", self.step_ai, now, reason)
