@@ -440,6 +440,14 @@ def radars_html(r, rb_state):
                          f'<span class="mute">צדק {c["hit"]} · פספס {c["miss"]} · שווא {c["fa"]}</span></td>')
         rows.append(f'<tr><th>{names[src]}</th>{"".join(cells)}</tr>')
     out.append(f'<table class="sc">{"".join(rows)}</table>')
+    st = r.get("stations") or {}
+    def _c(sid, src):
+        c = (st.get(sid) or {}).get(src) or {}
+        return f'{c["csi"]}%' if c.get("csi") is not None else "-"
+    if st:
+        out.append(f'<p>לפי תחנה (עכשיו): <b>תל אביב חוף</b> - השירות {_c("178", "ims")}, RainViewer {_c("178", "rv")}, '
+                   f'Rainbow {_c("178", "rb")}. <b>גבעת רם</b> - השירות {_c("22", "ims")} (הסריקה הנמוכה שלו חסומה בהרים, '
+                   f'ולכן בירושלים הבוט משתמש רק ב-RainViewer), RainViewer {_c("22", "rv")}, Rainbow {_c("22", "rb")}.</p>')
     if r.get("home"):
         from datetime import datetime as _d3
         def _w(v):

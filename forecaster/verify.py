@@ -228,10 +228,13 @@ def radar_compare(data_dir, start=None):
         if r["t"] < start - 3600:
             continue
         g, gf = r.get("gauges") or {}, r.get("gauges_fc") or {}
-        main = ims if r.get("src") == "ims" else rv
-        for sid in GAUGE_KEYS:
-            if sid in g:
-                main[(sid, r["t"] // 600 * 600)] = [g[sid]] + list(gf.get(sid) or [None, None])
+        is_ims = r.get("src") == "ims"
+        # IMS scans every 5 min: keep the :x0 scans only (a :x5 scan used to overwrite the bucket)
+        if not is_ims or r["t"] % 600 < 300:
+            main = ims if is_ims else rv
+            for sid in GAUGE_KEYS:
+                if sid in g:
+                    main[(sid, r["t"] // 600 * 600)] = [g[sid]] + list(gf.get(sid) or [None, None])
         g2, gf2 = r.get("rv_gauges") or {}, r.get("rv_gauges_fc") or {}
         for sid in GAUGE_KEYS:
             if sid in g2:
@@ -242,6 +245,7 @@ def radar_compare(data_dir, start=None):
             rb[(sid, (r["t"] + 300) // 600 * 600)] = v
     leads = {"now": 0, "30": 1, "60": 2}
     score = {src: {ld: {"hit": 0, "miss": 0, "fa": 0, "n": 0} for ld in leads} for src in ("ims", "rv", "rb")}
+    per = {sid: {src: {"hit": 0, "miss": 0, "fa": 0, "n": 0} for src in score} for sid in GAUGE_KEYS}   # "now", by station
     dis = {"n": 0, "rv": 0, "rb": 0}
     wet = 0
     for (sid, T), mm in gauge.items():
@@ -254,7 +258,9 @@ def radar_compare(data_dir, start=None):
             # RainViewer frame labelled T matches the gauge interval ending at T;
             # Rainbow fetched at T-10 gives the minutes [T-10, T)
             p_rv = rv.get((sid, T - mins * 60))
-            p_ims = ims.get((sid, T - mins * 60))
+            # an IMS scan is stamped at its start: the scan at T-10 matches the gauge's [T-10, T)
+            # (checked 18/12 over 12 days at Tel Aviv coast: CSI 65% at T-10 vs 53% at T)
+            p_ims = ims.get((sid, T - 600 - mins * 60))
             p_rb = rb.get((sid, T - 600 - mins * 60))
             for src, p in (("ims", p_ims), ("rv", p_rv), ("rb", p_rb)):
                 val = p[i] if p and len(p) > i else None
@@ -267,13 +273,18 @@ def radar_compare(data_dir, start=None):
                 c["miss"] += truth and not pred
                 c["fa"] += pred and not truth
                 if ld == "now":
+                    q = per[sid][src]
+                    q["n"] += 1
+                    q["hit"] += pred and truth
+                    q["miss"] += truth and not pred
+                    q["fa"] += pred and not truth
                     both[src] = pred
         if truth:
             wet += 1
         if "rv" in both and "rb" in both and both["rv"] != both["rb"]:
             dis["n"] += 1
             dis["rv" if both["rv"] == truth else "rb"] += 1
-    for src in score.values():
+    for src in list(score.values()) + list(per.values()):
         for c in src.values():
             d = c["hit"] + c["miss"] + c["fa"]
             c["csi"] = round(100 * c["hit"] / d) if d else None
@@ -283,7 +294,8 @@ def radar_compare(data_dir, start=None):
         if r["t"] < start - 3600 or not r.get("home"):
             continue
         if r.get("src") == "ims":
-            home_ims[r["t"] // 600 * 600] = (r.get("ims_home") or r["home"])[0]   # raw IMS, not the merge
+            if r["t"] % 600 < 300:
+                home_ims[r["t"] // 600 * 600 + 600] = (r.get("ims_home") or r["home"])[0]   # raw IMS, start-stamped
             if r.get("rv_home"):
                 home_rv[r.get("rv_t", r["t"]) // 600 * 600] = r["rv_home"][0]
         else:
@@ -301,4 +313,4 @@ def radar_compare(data_dir, start=None):
         home.append({"t": r["t"], "rb": v, "rv": rv_now, "ims": ims_now, "rep": rep})
     out_home = home[-12:]
     return {"home": out_home, "start": int(start), "end": int(start) + 30 * 86400, "wet": wet,
-            "n_rainbow": len(rb), "sources": score, "disagree": dis}
+            "n_rainbow": len(rb), "sources": score, "stations": per, "disagree": dis}
