@@ -482,8 +482,9 @@ def scores_html(v, region="dan"):
     trend = ""
     if wk.get("this") is not None and wk.get("prev") is not None:
         d = round((wk["this"] - wk["prev"]) * 100)
-        trend = (f'<p>החזאי השבוע: תפס {round(wk["this"] * 100)}% משעות הגשם, לעומת {round(wk["prev"] * 100)}% בשבוע שלפני '
-                 f'({"שיפור" if d > 0 else "ירידה" if d < 0 else "בלי שינוי"} של {abs(d)}%).</p>')
+        trend = (f'<p class="mute">מגמה, רק 7 הימים האחרונים: החזאי תפס {round(wk["this"] * 100)}% משעות הגשם, '
+                 f'לעומת {round(wk["prev"] * 100)}% בשבוע שלפני '
+                 f'({"שיפור" if d > 0 else "ירידה" if d < 0 else "בלי שינוי"}{"" if d == 0 else f" של {abs(d)} נקודות"}).</p>')
     rb = v.get("radar") or {}
     radar_txt = ""
     if rb.get("ratio"):
@@ -496,7 +497,7 @@ def scores_html(v, region="dan"):
             'תוכנות החיזוי "מורחות" אותו על כל העיר, ולכן הן צודקות שיורד גשם בסביבה אבל לא תמיד בדיוק על התחנה.</p>'
             + f'<p>מול מד הגשם {gname}, {v["days"]} הימים האחרונים: {v["n_hours"]} שעות נבדקו, '
             f'ב-{v["wet_hours"]} מהן ירד גשם. "תפס" = כמה משעות הגשם נחזו מראש. "שווא" = כמה מהתחזיות לגשם לא התממשו.</p>'
-            f'{trend}<div class="mtable">{"".join(rows)}</div>'
+            f'<p><b>ב-{v["days"]} הימים האחרונים:</b></p><div class="mtable">{"".join(rows)}</div>{trend}'
             '<p class="mute">החזאי מקבל את הציונים האלה בכל ניתוח, ונותן יותר משקל לתוכנות שצודקות יותר.</p>')
 
 
