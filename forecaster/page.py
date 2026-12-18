@@ -781,8 +781,13 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
  function view(){{ try{{ return localStorage.getItem('fc_view')||''; }}catch(err){{ return ''; }} }}
  // which page to open on the main address: the saved choice, else the person's home
  // the person's own page, remembered in the browser so "my home" shows at once (owner: index)
- function myPage(){{ if(ME) return ME.status=='ok' ? (ME.owner ? 'home' : (ME.page||'')) : '';
+ function myPage(){{ if(ME) return ME.status=='ok' ? (ME.owner ? 'home' : (ME.has_home && ME.page || '')) : '';
    try{{ return localStorage.getItem('fc_mypage')||''; }}catch(err){{ return ''; }} }}
+ // a new home page appears only after the next build (~10 min): check it exists before leaving
+ function go(t, quiet){{ if(t=='home' || t=='katamon'){{ location.href=url(t); return; }}
+   fetch(url(t),{{method:'HEAD',cache:'no-store'}}).then(function(r){{ if(r.ok){{ if(quiet) location.replace(url(t)); else location.href=url(t); }}
+     else if(!quiet) alert('הדף של הבית שלך עוד נבנה - הוא יהיה מוכן בעוד כ-10 דקות. בינתיים מוצגת התחזית לתל אביב.'); }})
+   .catch(function(){{ if(!quiet) location.href=url(t); }}); }}
  function want(){{ var v=view(); if(v=='tlv') return 'home'; if(v=='jlm') return 'katamon'; return myPage()||null; }}
  function marks(){{ var mp=myPage(), v=view(), cur = KEY=='katamon' ? 'jlm' : KEY.charAt(0)=='u' ? 'mine'
      : (mp=='home' && v!='tlv') ? 'mine' : 'tlv';
@@ -790,13 +795,13 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    if(TRIP_ON) cur='trip';
    document.querySelectorAll('.vsw button').forEach(function(b){{ b.className = b.getAttribute('data-v')==cur ? 'on' : ''; }}); }}
  marks();
- if(KEY=='home' && !/me=1/.test(location.search)){{ var w0=want(); if(w0 && w0!='home') location.replace(url(w0)); }}
+ if(KEY=='home' && !/me=1/.test(location.search)){{ var w0=want(); if(w0 && w0!='home') go(w0, true); }}
  document.querySelectorAll('.vsw button').forEach(function(b){{ b.onclick=function(){{ var v=b.getAttribute('data-v');
    try{{ localStorage.setItem('fc_view', v); }}catch(err){{}}
    if(v=='trip'){{ showTrip(); return; }}
    if(TRIP_ON){{ TRIP_ON=false; document.body.classList.remove('trip-on'); $('tripBox').hidden=true; }}
    var t = v=='tlv' ? 'home' : v=='jlm' ? 'katamon' : myPage() || 'home';
-   if(t!=KEY) location.href=url(t); else marks(); }}; }});
+   if(t!=KEY) go(t); else marks(); }}; }});
  var $=function(i){{return document.getElementById(i)}};
  var TRIP_ON=false, TRIP_MAP=null, TRIP_T=null;
  // the owner's trip: the bot keeps it in the database only; it is fetched here for the signed-in owner

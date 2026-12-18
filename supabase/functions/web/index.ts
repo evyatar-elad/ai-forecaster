@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
   const p = w.p;
   const rec = p.rec || {};
   const owner = !!rec.owner;
-  const page = owner ? "home" : (p.page ? `u${p.page}` : null);
+  const page = owner ? "home" : (p.page && rec.lat != null ? `u${p.page}` : null);   // a page is built only once there is a home
 
   if (body.action === "session") {          // a long-lived login for this device
     const b = new Uint8Array(32); crypto.getRandomValues(b);
