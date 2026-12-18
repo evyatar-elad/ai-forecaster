@@ -561,6 +561,10 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
   <h3 class="sh">🔔 התראות</h3>
   <p><label><input type="checkbox" id="sAlerts"> התראות גשם לבית בטלגרם</label></p>
   <p id="tgRow"><button type="button" id="sTg" class="tb">📲 לחבר את הטלגרם (תחזית בוקר והתראות)</button></p>
+  <div id="wSec" hidden><h3 class="sh">📱 ווידג'ט לאייפון</h3>
+  <p class="mute" style="margin:0 0 6px">התחזית לבית שלך כקובץ נתונים, לווידג'ט או לכל אפליקציה. הקישור אישי: בלי שם, כתובת או מיקום, אבל מי שיש לו אותו יכול לקרוא את התחזית.</p>
+  <p><input id="wUrl" readonly dir="ltr" style="width:100%" onclick="this.select()"> <button type="button" id="wCopy" class="tb">📋 להעתיק</button></p>
+  <p class="mute">ווידג'ט מוכן: להתקין את האפליקציה Scriptable, ליצור סקריפט חדש ולהדביק בו את <a href="widget.js" target="_blank">הקוד הזה</a>, להוסיף ווידג'ט של Scriptable למסך הבית, ובעריכת הווידג'ט לבחור את הסקריפט ולהדביק את הקישור ב-Parameter.</p></div>
   <p id="sMsg" class="smsg"></p>
   <button type="button" id="sSave" class="pri">לשמור</button>
   <button type="button" id="sOut" class="tb">להתנתק במכשיר הזה</button>
@@ -859,6 +863,8 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
    marks();
    if(ME){{ $('hello').textContent='שלום '+(ME.name||''); $('sAddr').value=ME.addr||''; $('sAlerts').checked=ME.alert_mode!='off';
      $('qLeft').textContent = ME.all_used ? 'השאלות של כל המשתמשים נגמרו לחודש הזה' : 'נשארו היום '+ME.qa_left+' שאלות'; }}
+   var wk=ok ? myPage() : ''; $('wSec').hidden=!wk;
+   if(wk) $('wUrl').value=new URL('api/'+wk+'.json', location.href.split('#')[0].split('?')[0]).href;
    if(ME && ME.owner) {{ $('adm').hidden=false; $('homeSec').hidden=true; }} }}
  function fcMe(){{try{{var ok=localStorage.getItem('fc_token');for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token$/.test(localStorage.key(i)))ok=1;return ok?JSON.parse(localStorage.getItem('fc_me')||'null'):null}}catch(e){{return null}}}}
  function loadMe(){{ if(!TOKEN && !JWT) return;
@@ -877,6 +883,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
      .catch(function(){{ loadMe(); }}); }});
  showMe();
  $('gIn').onclick=function(){{ if(SB) SB.auth.signInWithOAuth({{provider:'google', options:{{redirectTo: location.href.split('#')[0].split('?')[0]}}}}); }};
+ $('wCopy').onclick=function(){{ var u=$('wUrl').value; if(navigator.clipboard) navigator.clipboard.writeText(u).then(function(){{ $('wCopy').textContent='✅ הועתק'; }}); else {{ $('wUrl').select(); document.execCommand('copy'); }} }};
  $('sTg').onclick=function(){{ api('tglink').then(function(r){{ if(r.code) window.open('https://t.me/'+BOT+'?start=link_'+r.code,'_blank'); }}); }};
  // install as an app: Android/Chrome offers a real prompt; iPhone needs Share -> Add to Home Screen
  try{{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); }}catch(err){{}}

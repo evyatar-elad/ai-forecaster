@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 import requests
 
 from . import trip as TRIP
-from . import ai, analysis, config, db, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
+from . import ai, analysis, config, db, feed, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -1040,6 +1040,8 @@ class Bot:
                        self.state.get("ai_meta"), self.radar, now, self.status, outlook_days=self.outlook,
                        ims=self.ims, bot_user=self.state.get("tg_user"), verify_data=self.verify,
                        key=key, places=places, rb_state=self.state.get("rainbow"))
+            self._safe("feed " + key, feed.build, os.path.join(SITE, "api", f"{key}.json"), self.an, self.fc,
+                       now, key=key, outlook_days=self.outlook)
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
