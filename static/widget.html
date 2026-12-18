@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>חזאי AI - ווידג'ט</title>
+<style>
+:root{--bg:#f4f7fb;--fg:#16202c;--mute:#5d6b7c;--blue:#2f7de1;--line:#dde4ee}
+@media (prefers-color-scheme:dark){:root{--bg:#10161f;--fg:#e8eef6;--mute:#9aa8b8;--blue:#6aa8ff;--line:#243041}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:inherit;text-decoration:none}
+#w{display:flex;flex-direction:column;height:100%;padding:10px 12px 6px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pl{color:var(--mute);font-size:12px}
+.tp{font-weight:800;font-size:22px;white-space:nowrap}
+.tp small{font-weight:400;font-size:12px;color:var(--mute)}
+.hd{font-weight:700;margin:4px 0 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hrs{display:flex;gap:4px;border-top:1px solid var(--line);padding-top:6px}
+.h{flex:1;text-align:center;font-size:11px;min-width:0}
+.h b{display:block;font-size:12px}
+.h i{font-style:normal;font-size:16px;display:block}
+.h span{color:var(--blue)}
+.cr{margin-top:auto;padding-top:4px;color:var(--mute);font-size:10px;text-align:left}
+.err{color:var(--mute);margin:auto;text-align:center}
+@media (max-height:150px){.hrs{display:none}}
+</style>
+</head>
+<body>
+<a id="w" href="./" target="_blank"><div class="err">טוען...</div></a>
+<script>
+// A small page for "web page" widgets (Android and others): ?k=<key from the site's settings>
+// (empty = central Tel Aviv). Data: api/<key>.json, rebuilt with the site every few minutes.
+(function(){
+  var k = (new URLSearchParams(location.search).get('k') || 'home').replace(/[^a-z0-9]/gi, '');
+  var ICON = {none:'☀️', drizzle:'🌦️', light:'🌦️', moderate:'🌧️', heavy:'⛈️', violent:'⛈️'};
+  function icon(h){ var d=new Date(h.start), hr=+h.start.slice(11,13)+0.5, c=Math.cos(2*Math.PI*((d-new Date(d.getFullYear(),0,1))/864e5+10)/365); var night=hr>=18.25-1.55*c||hr<6.05+0.55*c; if(h.rain && h.rain!='none') return ICON[h.rain]||'🌧️'; if(night) return h.cloud!=null&&h.cloud>=75 ? '☁️' : '🌙'; return h.cloud==null||h.cloud<40 ? '☀️' : h.cloud<75 ? '⛅️' : '☁️'; }
+  var W = document.getElementById('w');
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function load(){
+    fetch('api/' + k + '.json?v=' + Date.now(), {cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    .then(function(D){
+      var now = new Date(), hrs = (D.hours || []).filter(function(h){ return new Date(h.end) > now; });
+      var h0 = hrs[0] || {}, seen = {}, cells = [];
+      hrs.forEach(function(h){ var c = h.start.slice(0, 13); if(seen[c] || cells.length >= 6) return; seen[c] = 1;
+        cells.push('<div class="h">' + esc(h.start.slice(11, 16)) + '<i>' + icon(h) + '</i><b>'
+          + (h.temp != null ? Math.round(h.temp) + '°' : '-') + '</b><span>' + (h.chance != null ? h.chance + '%' : 'מכ"ם') + '</span></div>'); });
+      W.href = (D.source && D.source.url) || './';
+      W.innerHTML = '<div class="top"><span class="pl">' + esc(D.place) + '</span><span class="tp">'
+        + (h0.temp != null ? Math.round(h0.temp) + '°' : '') + (h0.feels != null ? ' <small>מרגיש ' + Math.round(h0.feels) + '°</small>' : '')
+        + '</span></div><div class="hd">' + esc(D.now && D.now.head) + '</div><div class="hrs">' + cells.join('') + '</div>'
+        + '<div class="cr">חזאי AI של אביתר · ' + esc((D.updated || '').slice(11, 16)) + '</div>';
+    }).catch(function(){ if(!W.querySelector('.hd')) W.innerHTML = '<div class="err">אין חיבור. נסו שוב בעוד רגע.</div>'; });
+  }
+  load(); setInterval(load, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

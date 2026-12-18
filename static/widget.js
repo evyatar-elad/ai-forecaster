@@ -24,6 +24,7 @@ function txt(parent, s, size, color, bold) {
   return t;
 }
 const ICON = { none: "☀️", drizzle: "🌦️", light: "🌦️", moderate: "🌧️", heavy: "⛈️", violent: "⛈️" };
+function icon(h){ var d=new Date(h.start), hr=+h.start.slice(11,13)+0.5, c=Math.cos(2*Math.PI*((d-new Date(d.getFullYear(),0,1))/864e5+10)/365); var night=hr>=18.25-1.55*c||hr<6.05+0.55*c; if(h.rain && h.rain!='none') return ICON[h.rain]||'🌧️'; if(night) return h.cloud!=null&&h.cloud>=75 ? '☁️' : '🌙'; return h.cloud==null||h.cloud<40 ? '☀️' : h.cloud<75 ? '⛅️' : '☁️'; }
 const hours = (D.hours || []).filter(h => new Date(h.end) > new Date());
 const h0 = hours[0] || {};
 
@@ -49,7 +50,7 @@ if (config.widgetFamily !== "small") {
     if (i) row.addSpacer();
     const c = row.addStack(); c.layoutVertically(); c.centerAlignContent();
     const a = c.addText(h.start.slice(11, 16)); a.font = Font.systemFont(10); a.textColor = MUTE;
-    const b = c.addText(ICON[h.rain] || "☁️"); b.font = Font.systemFont(14);
+    const b = c.addText(icon(h)); b.font = Font.systemFont(14);
     const d = c.addText(h.temp != null ? Math.round(h.temp) + "°" : "-"); d.font = Font.boldSystemFont(11); d.textColor = FG;
     const e = c.addText(h.chance != null ? h.chance + "%" : "מכ\"ם"); e.font = Font.systemFont(9); e.textColor = BLUE;
   });
