@@ -49,16 +49,21 @@ def _bundle():
     return path
 
 
+def _new_session():
+    from requests_ntlm import HttpNtlmAuth
+    s = requests.Session()
+    s.auth = HttpNtlmAuth(os.environ["IMS_DATA_USER"], os.environ["IMS_DATA_PASS"])
+    try:
+        s.verify = _bundle()
+    except Exception as ex:
+        print("IMS CA bundle failed:", type(ex).__name__)
+    return s
+
+
 def _s():
     global _session
     if _session is None:
-        from requests_ntlm import HttpNtlmAuth
-        _session = requests.Session()
-        _session.auth = HttpNtlmAuth(os.environ["IMS_DATA_USER"], os.environ["IMS_DATA_PASS"])
-        try:
-            _session.verify = _bundle()
-        except Exception as ex:
-            print("IMS CA bundle failed:", type(ex).__name__)
+        _session = _new_session()
     return _session
 
 
@@ -195,6 +200,23 @@ def fetch(frames=13, step=600, tol=200):
     return _grid, times, rates
 
 
+def add_upper(times, rates):
+    """20/12: max with the 1.5-degree scan (ims_pvol, background thread) where we have it.
+    -> (rates, ok): ok = the 4 newest frames (the ones the motion uses) all have it."""
+    from . import ims_pvol
+    if _grid is not None:
+        ims_pvol.start(_new_session, lambda: (_grid, rates[-1].shape))
+    out, have = [], []
+    for t, r in zip(times, rates):
+        u = ims_pvol.field_for(t)
+        have.append(u is not None)
+        out.append(np.maximum(r, u) if u is not None else r)   # a copy: the cached PPI stays raw
+    return out, all(have[-4:])
+
+
 def run(session=None, extra=None):
     grid, times, rates = fetch()
-    return radar.process(grid, times, rates, extra, src="ims")
+    rates, upper = add_upper(times, rates)
+    r = radar.process(grid, times, rates, extra, src="ims")
+    r["upper"] = upper          # Jerusalem can use the IMS radar only when this is True
+    return r

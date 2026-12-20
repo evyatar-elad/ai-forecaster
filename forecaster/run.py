@@ -100,11 +100,13 @@ def merge_radars(ims, rv, f_ims=1.0, f_rv=1.0):
       (0 hits out of 179 wet 10-minute spells at Givat Ram, 6-13/12).
     Steps are matched to the nearest RainViewer step in time (not by rounding), so the
     current moment is never left without RainViewer's value. Raw IMS stays in ims_rate/ims_near."""
+    upper = bool(ims.get("upper"))
     for key, loc in ims["locations"].items():
         other = rv["locations"].get(key)
         if not other:
             continue
-        jlm = key in config.LOCATIONS and config.LOCATIONS[key][3] == "jlm"
+        # 20/12: with the 1.5-degree scan merged in, IMS sees over the hills -> the wetter of the two
+        jlm = key in config.LOCATIONS and config.LOCATIONS[key][3] == "jlm" and not upper
         osteps = other["past"] + other["future"]
         for f in loc["past"] + loc["future"]:
             f["ims_rate"], f["ims_near"] = f["rate"], f["near"]
@@ -317,6 +319,8 @@ class Bot:
             try:
                 r = ims_radar.run(extra=gauges)
                 self.state.pop("ims_radar_error", None)
+                from . import ims_pvol
+                self.state["pvol"] = dict(ims_pvol.status, upper=bool(r.get("upper")))
             except Exception as e:
                 msg = f"{e.__class__.__name__}: {e}"[:200]
                 print("IMS radar failed:", msg)
@@ -337,6 +341,8 @@ class Bot:
 
     def log_obs(self, now):
         rec = {"t": self.radar["time"], "src": self.radar.get("src", "rv")}
+        if self.radar.get("upper"):
+            rec["upper"] = True                         # IMS frames include the 1.5-degree scan
         for k, loc in self.radar["locations"].items():
             p = loc["past"][-1]
             rec[k] = [p["rate"], p["near"]]
