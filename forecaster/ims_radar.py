@@ -90,6 +90,56 @@ class ImsGrid:
         return int(round(self.h / 2 - y / self.yscale)), int(round(self.w / 2 + x / self.xscale))
 
 
+# Azimuths (degrees from Bet Dagan) where the 0.3-degree beam is blocked, found by adding up
+# 120 rainy PPI scans (tools/strip_diag.py, 20/12): these rays are 10-50% as wet as their
+# neighbours at every range. 336-345 = towards Hiriya, over central Tel Aviv (core 340-342
+# ~10%); 357-1 = over Givatayim/Ramat Gan. IMS (20/12) fills blocked rays the same way:
+# max(original, azimuthal interpolation). Re-check once a year: new buildings add blockages.
+BLOCKED = [(336, 345), (357, 361), (310, 315), (288, 290), (160, 165), (174, 178), (223, 226), (131, 133)]
+FILL_FROM_KM = 3.0
+_fill = None
+
+
+def _fill_index(grid, shape):
+    """-> (blocked pixel index, left/right edge pixel index, right weight), built once per grid."""
+    h, w = shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    x = (xx - w / 2) * grid.xscale
+    y = (h / 2 - yy) * grid.yscale
+    rng = np.hypot(x, y)
+    az = (np.degrees(np.arctan2(x, y)) + 360) % 360
+    tgt, left, right, wr = [], [], [], []
+    for a1, a2 in BLOCKED:
+        m = (rng >= FILL_FROM_KM * 1000) & (((az >= a1) & (az <= a2)) | ((az + 360 >= a1) & (az + 360 <= a2)))
+        r = rng[m]
+        # sample just outside the sector: 1.5 degrees, or 1.5 pixels of arc close to the radar
+        off = np.maximum(1.5, np.degrees(1.5 * grid.xscale / r))
+        lo, hi = a1 - off, a2 + off
+        a = np.where(az[m] < a1, az[m] + 360, az[m])
+        def pix(deg):
+            t = np.radians(deg)
+            px = np.clip(np.round(w / 2 + r * np.sin(t) / grid.xscale).astype(int), 0, w - 1)
+            py = np.clip(np.round(h / 2 - r * np.cos(t) / grid.yscale).astype(int), 0, h - 1)
+            return py * w + px
+        tgt.append(np.flatnonzero(m))
+        left.append(pix(lo))
+        right.append(pix(hi))
+        wr.append((a - lo) / (hi - lo))
+    return np.concatenate(tgt), np.concatenate(left), np.concatenate(right), np.concatenate(wr).astype(np.float32)
+
+
+def fill_blocked(d, grid):
+    """blocked rays: max(original, linear interpolation between the clear rays on both sides)."""
+    global _fill
+    if _fill is None or _fill[0] != d.shape:
+        _fill = (d.shape, _fill_index(grid, d.shape))
+    t, l, r, wr = _fill[1]
+    flat = d.reshape(-1)
+    interp = flat[l] * (1 - wr) + flat[r] * wr
+    flat[t] = np.maximum(flat[t], interp)
+    return d
+
+
 def _read(path):
     import h5py, io
     global _grid
@@ -105,6 +155,7 @@ def _read(path):
         d = d * float(what.get("gain", 1.0)) + float(what.get("offset", 0.0))
         d[bad | ~np.isfinite(d)] = 0.0
         d[d < 0] = 0.0
+    d = fill_blocked(d, _grid)
     # ground clutter / noise: drop wet pixels with fewer than 3 wet neighbours (of 8)
     from scipy.ndimage import uniform_filter
     wet = (d >= 0.1).astype(np.float32)
