@@ -175,6 +175,7 @@ class Bot:
         self.dry = dry
         self.s = requests.Session()
         self.state = load(STATE, {})
+        ai.BLOCKED.update(self.state.get("ai_blocked") or {})      # a spent API limit survives restarts
         self.models = None
         self.radar = None
         self.radar_rv = None
@@ -401,6 +402,9 @@ class Bot:
             st["ai_day"], st["ai_count"] = today, 0
         if st.get("ai_count", 0) >= 8 or not self.an:
             return None
+        if ai.blocked_text():          # the API account is out of money: don't knock every tick
+            return None
+        st.pop("ai_blocked", None)
         last = st.get("ai_t", 0)
         slot = f"{today}-{now.hour}"
         if now.hour in config.AI_HOURS and st.get("ai_slot") != slot:
@@ -442,6 +446,19 @@ class Bot:
         else:
             print("AI failed:", meta)
             st["ai_error"] = f"{now:%d/%m %H:%M}: {meta}"
+            self.note_ai_block()
+
+    def note_ai_block(self):
+        """tell the owner once per block, and keep it across restarts."""
+        txt = ai.blocked_text()
+        if not txt:
+            return
+        st = self.state
+        st["ai_blocked"] = dict(ai.BLOCKED)
+        key = f'{ai.BLOCKED.get("why")}:{ai.BLOCKED.get("until")}'
+        if st.get("ai_block_told") != key:
+            st["ai_block_told"] = key
+            telegram.send(st, "⚠️ " + txt + "\nאפשר להגדיל את התקרה ב-Console של Anthropic (Workspace של החזאי).")
 
     def setup_telegram(self):
         ver = 6
@@ -999,6 +1016,9 @@ class Bot:
         if not self.an or not self.models or key not in self.an["locations"]:
             reply_to("עוד אין לי נתונים, נסה/י בעוד כמה דקות.")
             return
+        if ai.blocked_text():          # the API account is out of money: say so, don't count it
+            reply_to(html.escape(ai.blocked_text()) + " /now עובד בכל רגע.")
+            return
         telegram.call("sendChatAction", chat_id=chat, action="typing")
         digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, short=True, ims_data=self.ims, verify_data=self.verify)
         hist = [h for h in st.get("qa_hist", []) if time.time() - h["t"] < 2 * 3600][-4:]
@@ -1008,6 +1028,10 @@ class Bot:
                           kind="qa" if cid is None else "qa_friend",
                           asker=None if cid is None else st.get("name"),
                           radar_until=timeline.radar_until(self.an["locations"][key].get("radar"), now))
+        if ai.blocked_text():
+            self.note_ai_block()
+            reply_to(html.escape(reply) + " /now עובד בכל רגע.")
+            return
         st["qa_count"] += 1
         hist.append({"t": int(time.time()), "q": text[:500], "a": reply[:800]})
         st["qa_hist"] = hist[-4:]

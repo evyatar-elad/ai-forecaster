@@ -308,7 +308,15 @@ Deno.serve(async (req) => {
       });
       answer = (r.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
       usd = Math.round(((r.usage?.input_tokens || 0) * 4 + (r.usage?.output_tokens || 0) * 20) / 1e6 * 10000) / 10000;
-    } catch (_e) {
+    } catch (e) {
+      // a spent workspace limit / credit comes back as a 400: say it plainly (18/12)
+      const msg = String((e as any)?.message || e);
+      const m = msg.match(/regain access on (\d{4})-(\d{2})-(\d{2})/);
+      const when = m ? ` ותחזור ב-${+m[3]}/${+m[2]}` : "";
+      if (/usage limit|credit balance/i.test(msg)) {
+        const what = /usage limit/i.test(msg) ? "המכסה החודשית של החזאי (ה-AI) נגמרה" : "נגמרה היתרה בחשבון של החזאי (ה-AI)";
+        return json({ answer: `${what}${when}. התחזית באתר ממשיכה לעבוד (מכ"ם ותוכנות החיזוי, בלי הניתוח של החזאי), אבל אי אפשר לשאול שאלות חופשיות עד אז.` });
+      }
       return json({ answer: "שגיאה זמנית בחיבור לחזאי, נסה/י שוב עוד כמה דקות." });
     }
     await rest("qa_usage", { method: "POST", body: JSON.stringify({ pid: p.id, usd, kind: owner ? "qa" : "qa_friend", via: "web" }) });

@@ -140,13 +140,54 @@ def _client():
     return anthropic.Anthropic(max_retries=2, timeout=240.0)
 
 
+BLOCKED = {}          # {"until": epoch or None, "why": "limit"/"credit"} while the API account is out of money
+
+
+def blocked_text():
+    """the user-facing sentence while the API account is blocked, else ""."""
+    if not BLOCKED:
+        return ""
+    if BLOCKED.get("until") and time.time() >= BLOCKED["until"]:
+        BLOCKED.clear()
+        return ""
+    when = ""
+    if BLOCKED.get("until"):
+        from datetime import datetime
+        d = datetime.fromtimestamp(BLOCKED["until"], config.TZ)
+        when = f" ותחזור ב-{d.day}/{d.month}"
+    what = "המכסה החודשית של החזאי (ה-AI) נגמרה" if BLOCKED.get("why") == "limit" else "נגמרה היתרה בחשבון של החזאי (ה-AI)"
+    return (f"{what}{when}. התחזית באתר ובבוט ממשיכה לעבוד (מכ\"ם ותוכנות החיזוי, בלי הניתוח של החזאי), "
+            "אבל אי אפשר לשאול שאלות חופשיות עד אז.")
+
+
+def _note_block(e):
+    """18/12: a spent workspace limit comes back as a 400 "BadRequestError" - remember it, say it plainly."""
+    import re
+    msg = str(e)
+    if "usage limit" in msg:
+        m = re.search(r"regain access on (\d{4}-\d{2}-\d{2})(?: at (\d{2}:\d{2}))?", msg)
+        until = None
+        if m:
+            from datetime import datetime, timezone
+            until = datetime.strptime(m.group(1) + " " + (m.group(2) or "00:00"), "%Y-%m-%d %H:%M") \
+                .replace(tzinfo=timezone.utc).timestamp()
+        BLOCKED.update(until=until, why="limit", t=time.time())
+        return True
+    if "credit balance" in msg:
+        BLOCKED.update(until=None, why="credit", t=time.time())
+        return True
+    return False
+
+
 def _create(client, params):
     import anthropic
+    if BLOCKED and blocked_text():
+        raise RuntimeError("AI blocked: " + BLOCKED.get("why", ""))
     try:  # server-side fallback model if the main model declines
         return client.beta.messages.create(betas=["server-side-fallback-2026-07-01"],
                                            fallbacks="default", **params)
     except anthropic.BadRequestError as e:
-        if "fallback" not in str(e).lower():
+        if _note_block(e) or "fallback" not in str(e).lower():
             raise
         return client.messages.create(**params)
 
@@ -186,7 +227,9 @@ def forecast(digest_text, images, now_str, usage_path=None):
     t0 = time.time()
     try:
         resp = _create(client, params)
-    except anthropic.APIError as e:
+    except (anthropic.APIError, RuntimeError) as e:
+        if blocked_text():
+            return None, "blocked"
         return None, f"API error: {e}"
     if resp.stop_reason == "refusal":
         return None, "refusal"
@@ -262,8 +305,8 @@ def answer(question, digest_text, fc, now_str, usage_path=None, history=None, ti
     t0 = time.time()
     try:
         resp = _create(client, params)
-    except anthropic.APIError as e:
-        return f"שגיאה זמנית בחיבור ל-AI ({e.__class__.__name__}). נסה שוב עוד כמה דקות."
+    except (anthropic.APIError, RuntimeError) as e:
+        return blocked_text() or f"שגיאה זמנית בחיבור ל-AI ({e.__class__.__name__}). נסה שוב עוד כמה דקות."
     _log_usage(resp, t0, usage_path, kind)
     if resp.stop_reason == "refusal":
         return "לא יכול לענות על זה."

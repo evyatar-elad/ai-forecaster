@@ -250,7 +250,7 @@ def now_sentence(rad, now):
     if rad.get("frame_age", 0) > 40:
         return "המכ\"ם לא התעדכן כבר יותר מחצי שעה - אין מידע עדכני לשעתיים הקרובות"
     s = _now_core(rad, now)
-    strong = rad.get("max15", 0) >= 8 and (rad["raining"] or rad["start"] or rad.get("nearest_km", 99) < 15)
+    strong = rad.get("max15", 0) >= 8 and (rad["raining"] or rad["start"] or (rad.get("nearest_km") or 99) < 15)
     if strong:
         s += ". ⚠️ יש גשם חזק בסביבה - הוא יכול להתחזק או להגיע מהר מהצפוי"
     return s
