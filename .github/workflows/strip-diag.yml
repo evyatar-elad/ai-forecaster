@@ -1,0 +1,16 @@
+name: strip-diag
+# Where is the IMS radar's blind strip over central Tel Aviv? Prints azimuths, ranges and numbers only.
+on: { workflow_dispatch: {} }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - env:
+          IMS_DATA_USER: ${{ secrets.IMS_DATA_USER }}
+          IMS_DATA_PASS: ${{ secrets.IMS_DATA_PASS }}
+        run: python tools/strip_diag.py

@@ -147,8 +147,8 @@ def blocked_text():
     """the user-facing sentence while the API account is blocked, else ""."""
     if not BLOCKED:
         return ""
-    if BLOCKED.get("until") and time.time() >= BLOCKED["until"]:
-        BLOCKED.clear()
+    if (BLOCKED.get("until") and time.time() >= BLOCKED["until"]) or time.time() - BLOCKED.get("t", 0) > 3600:
+        BLOCKED.clear()        # reset, or try again hourly: the owner may have raised the limit
         return ""
     when = ""
     if BLOCKED.get("until"):

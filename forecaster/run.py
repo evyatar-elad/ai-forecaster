@@ -412,6 +412,9 @@ class Bot:
             return "scheduled"
         if not self.fc:
             return "first"
+        # the last good analysis is old (an outage, a spent API limit): try again, at most hourly
+        if time.time() - (st.get("ai_meta") or {}).get("t", 0) > 6 * 3600 and time.time() - last > 3600:
+            return "stale"
         # big change in the rain chance for the next 12 h since the last analysis
         p = max((h["p"] for h in self.an["regions"]["dan"]["outlook"][:12]), default=0)
         if abs(p - st.get("ai_p12", p)) >= 0.35 and time.time() - last > 2 * 3600:
