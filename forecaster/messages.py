@@ -166,11 +166,19 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
         out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
     if kind != "now":
         if kind == "evening":          # the evening message is about tomorrow: tomorrow's clothes
-            items = R.wear_items(R.wear_tomorrow(an, key, now))
-            out.append("<b>ללבוש מחר:</b> " + " · ".join(f"{i} {e(t)}" for i, t in items))
-        else:                          # the rest of today, until midnight
-            items = R.wear_items(R.wear_for_day(fc.get("wear"), hours, now))
-            out.append(" · ".join(f"{i} {e(t)}" for i, t in items))
+            day_s = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+            rows = R.wear_split(loc["outlook"], day_s, now, R.wear_tomorrow(an, key, now))
+            head = "<b>ללבוש מחר:</b>"
+        else:                          # the rest of today
+            rows = R.wear_split(loc["outlook"], now.strftime("%Y-%m-%d"), now,
+                                R.wear_for_day(fc.get("wear"), hours, now), keep_whole=not fc.get("_rules"))
+            head = "<b>ללבוש:</b>" if len(rows) > 1 else ""
+        if len(rows) == 1:
+            out.append((head + " " if head else "") + " · ".join(f"{i} {e(t)}" for i, t in rows[0][1]))
+        else:
+            out.append(head)
+            for lab, items in rows:
+                out.append((f"<b>{e(lab)}:</b> " if lab else "") + " · ".join(f"{i} {e(t)}" for i, t in items))
         if kind != "evening" and ai_fresh and (fc.get("wear") or {}).get("tip"):
             out.append(f"💡 {e(fc['wear']['tip'])}")
     tl = R.temps_line(R.rest_of_day(loc["outlook"], now, 1 if kind == "evening" else 0), hours=24)

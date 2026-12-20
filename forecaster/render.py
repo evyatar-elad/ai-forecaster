@@ -320,7 +320,7 @@ def rule_forecast(an, now):
         # the rest of today, until midnight
         nxt = [h for h in an["locations"][key]["outlook"] if h["t"][:10] == now.strftime("%Y-%m-%d")] \
             or an["locations"][key]["outlook"][:1]
-        feels = [h.get("feels_at", h["feels"]) for h in nxt if h.get("feels_at", h["feels"]) is not None]
+        feels = [x for x in (ride_feels(h) for h in nxt) if x is not None]
         pmax = max((h["p"] for h in nxt), default=0)
         gust = max((h["gust"] or 0 for h in nxt), default=0)
         return wear_rules(min(feels) if feels else None, pmax, gust)
@@ -337,7 +337,7 @@ def wear_tomorrow(an, key, now):
     hrs = [h for h in an["locations"][key]["outlook"] if h["t"][:10] == day]
     if not hrs:
         return {}
-    feels = [h.get("feels_at", h["feels"]) for h in hrs if h.get("feels_at", h["feels"]) is not None]
+    feels = [x for x in (ride_feels(h) for h in hrs) if x is not None]
     return wear_rules(min(feels) if feels else None, max(h["p"] for h in hrs),
                       max((h["gust"] or 0) for h in hrs))
 
@@ -382,6 +382,82 @@ def wear_for_day(w, hours, now):
     elif peak >= 30 and w.get("umbrella", "no") == "no":
         w["umbrella"] = "maybe"
     return w
+
+
+PARTS = [("בבוקר", 6, 11), ("בצהריים", 11, 16), ("בערב", 16, 23)]
+RIDE_KMH = 20          # an e-bike makes its own wind
+
+
+def ride_feels(h):
+    """21/12: how cold it feels on the bike: wind chill (NWS) with at least the riding wind,
+    up to 16 degrees (above that the riding wind barely matters). Replaces the models'
+    apparent temperature for the clothes, which sat ~3 degrees under the air even in still
+    air and put thermals and gloves on a 9-19 degree sunny day."""
+    t = h.get("temp")
+    if t is None:
+        return h.get("feels")
+    if t > 16:
+        return h.get("feels", t)
+    v = max(h.get("wind") or 0, RIDE_KMH) ** 0.16
+    return round(min(t, 13.12 + 0.6215 * t - 11.37 * v + 0.3965 * t * v), 1)
+
+
+def wear_parts(outlook, day, now):
+    """21/12: clothes by part of the day, only for the hours one is out (06-23), not the night.
+    The evening message used the coldest hour of 00-24 (05:00!) and dressed a sunny 9-19 day in
+    thermals and gloves. -> [(label, wear)] with equal parts merged ("בבוקר ובערב"), or one item
+    when the whole day dresses the same. day: "YYYY-MM-DD"; today skips parts already over."""
+    groups = []
+    for label, a, b in PARTS:
+        if day == now.strftime("%Y-%m-%d") and b <= now.hour:
+            continue
+        hrs = [h for h in outlook if h["t"][:10] == day and a <= int(h["t"][11:13]) < b]
+        f = [x for x in (ride_feels(h) for h in hrs) if x is not None]
+        if not f:
+            continue
+        w = wear_rules(min(f), max(h["p"] for h in hrs), max((h["gust"] or 0) for h in hrs))
+        sig = (tuple(w["layers"]), w["neck"], w["gloves"])
+        for g in groups:
+            if g[0] == sig:
+                g[1].append(label)
+                break
+        else:
+            groups.append([sig, [label], w])
+    return [(" ו".join(labels), w) for _sig, labels, w in groups]
+
+
+def layer_items(w):
+    items = [WEAR[x] for x in w.get("layers", []) if x in WEAR]
+    if w.get("neck"):
+        items.append(("🧣", "צעיף / חם-צוואר"))
+    if w.get("gloves"):
+        items.append(("🧤", "כפפות"))
+    return items
+
+
+def foot_items(w):
+    items = []
+    if w.get("shoes") in SHOES:
+        items.append(SHOES[w["shoes"]])
+    if UMB.get(w.get("umbrella", "no"), ("", ""))[0]:
+        items.append(UMB[w["umbrella"]])
+    return items
+
+
+def wear_split(outlook, day, now, whole, keep_whole=False):
+    """-> [(label or "", [(icon, text)])]: the parts when they differ (layers from the rules);
+    one part -> its layers, or the whole-day set as it was when keep_whole (the forecaster's own
+    clothes for today). Shoes and umbrella once, for the whole day, at the end (from `whole`)."""
+    parts = wear_parts(outlook, day, now)
+    if len(parts) > 1:
+        rows = [(lab, layer_items(w)) for lab, w in parts]
+        foot = foot_items(whole)
+        if foot:
+            rows.append(("", foot))
+        return rows
+    if parts and not keep_whole:
+        return [("", layer_items(parts[0][1]) + foot_items(whole))]
+    return [("", wear_items(whole))]
 
 
 def wear_items(w):

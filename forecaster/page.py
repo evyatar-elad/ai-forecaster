@@ -160,6 +160,8 @@ dialog[open]{position:fixed;inset:0;margin:auto;z-index:1000;max-height:88vh;ove
 .now{font-size:.85rem;color:var(--mute)}
 .gauge{margin:6px 0 0;font-size:.9rem}
 .next{margin:6px 0 0;font-weight:600}
+.wpart{font-weight:700;font-size:.85rem;color:var(--mute);align-self:center;min-width:4.5em}
+.hero .chips+.chips{margin-top:6px}
 .hero .chips{margin-top:12px}.hero .chip{padding:5px 10px;font-size:.88rem}.hero .chip b{font-size:1.15rem}
 .hrow{display:grid;grid-template-columns:84px 28px 1fr 46px;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border-inline-start:5px solid var(--dry);background:var(--bg);margin-bottom:4px;cursor:pointer}
 .hrow .t{font-variant-numeric:tabular-nums;font-weight:700;font-size:.9rem;white-space:nowrap}
@@ -396,6 +398,15 @@ def models_html(outlook, hours=36):
                     f'<span class="md">{dots}</span><span class="mute">{len(wet)} מתוך {len(names)}</span></div>')
     return (f'<p class="mute">כל עיגול = תוכנת חיזוי אחרת ({", ".join(names)}). ● = צופה גשם במרכז ת"א באותן 3 שעות. '
             f'הרבה עיגולים מלאים = כולם מסכימים שיירד גשם.</p><div class="mtable">{"".join(rows)}</div>')
+
+
+def wear_html(rows):
+    """chips, one row per part of the day when they differ (render.wear_split)."""
+    out = []
+    for lab, items in rows:
+        chips = "".join(f'<span class="chip"><b>{i}</b>{e(t)}</span>' for i, t in items)
+        out.append(f'<div class="chips">{f"<span class=wpart>{e(lab)}</span>" if lab else ""}{chips}</div>')
+    return "".join(out)
 
 
 def wear_chips(w):
@@ -660,8 +671,9 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + f'<p class="src-line" id="nowRadar"{"" if sm["radar"] else " hidden"}>{e(sm["radar"])}</p>'
              + f'<p class="src-line" id="nowFc"{"" if sm["fc"] else " hidden"}>{e(sm["fc"])}</p>'
              + pill + chart
-             + '<p class="src-line">👕 מה ללבוש עד חצות</p>'
-             + f'<div class="chips">{wear_chips(R.wear_for_day(fc.get("wear"), hours, now))}</div>'
+             + '<p class="src-line">👕 מה ללבוש היום</p>'
+             + wear_html(R.wear_split(loc["outlook"], now.strftime("%Y-%m-%d"), now,
+                                      R.wear_for_day(fc.get("wear"), hours, now), keep_whole=not fc.get("_rules")))
              + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if ai_fresh and (fc.get("wear") or {}).get("tip") else "")
              + (f'<p class="sub">{e(lau)}</p>' if lau else "")
              + '</section>')
