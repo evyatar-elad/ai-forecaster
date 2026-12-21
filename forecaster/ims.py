@@ -80,6 +80,53 @@ def stations(session, cache_path):
     return keep
 
 
+STALE_MIN = 75         # same limit as analysis.fix_with_station
+BACKUP_KM = 5          # a stand-in must share the climate: Tel Aviv coast vs inland differ by 5 degrees at night
+
+
+def age_min(obs, now=None):
+    """minutes since the measurement, None when unreadable."""
+    from datetime import datetime
+    try:
+        t = datetime.fromisoformat(obs["time"])
+        return ((now or datetime.now(config.TZ)) - t).total_seconds() / 60
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+def fresh(obs, now=None):
+    a = age_min(obs or {}, now)
+    return a is not None and a <= STALE_MIN
+
+
+def backups(sts, primary, lat, lon):
+    """other stations near the place (closest first) that measure both rain and temperature."""
+    c = [(round(_km(lat, lon, s["lat"], s["lon"]), 1), s) for s in sts
+         if s["id"] != primary and s.get("rain") and s.get("temp")]
+    return sorted([x for x in c if x[0] <= BACKUP_KM], key=lambda x: x[0])
+
+
+def with_backup(st, obs, cands, get, now=None):
+    """21/12: Givat Ram stopped reporting at 09:10 and Jerusalem silently fell back to the cold
+    model (7.8 shown, 11 measured). A silent station -> the next one nearby takes its place
+    ("primary" keeps the original id for the logs); a live station with a missing temperature ->
+    only temperature, wind and humidity are borrowed. -> (station, obs)"""
+    ok = fresh(obs, now)
+    if ok and obs.get("temp") is not None:
+        return st, obs
+    for km, s in cands:
+        o = get(s["id"])
+        if not fresh(o, now) or o.get("temp") is None:
+            continue
+        nm = s["name"] or ""
+        name = NAMES_HE.get(nm.upper(), nm.title())
+        if ok:
+            return {**st, "temp_from": name}, {**obs, **{k: o.get(k) for k in ("temp", "wind", "gust", "rh")}}
+        return {"id": s["id"], "name": name, "km": km, "lat": s["lat"], "lon": s["lon"],
+                "primary": st["id"], "primary_name": st["name"]}, o
+    return st, obs
+
+
 def nearest(sts):
     """location key -> nearest station with a rain gauge (within MAX_KM)."""
     out = {}
@@ -116,13 +163,17 @@ def run(session, cache_path):
     sts = stations(session, cache_path)
     m = nearest(sts)
     obs, cache = {}, {}
-    for k, st in m.items():
-        if st["id"] not in cache:
+
+    def get(sid):
+        if sid not in cache:
             try:
-                cache[st["id"]] = latest(session, st["id"])
+                cache[sid] = latest(session, sid)
             except Exception as ex:
-                cache[st["id"]] = None
-                print(f"IMS station {st['id']}: {ex}")
-        obs[k] = cache[st["id"]]
+                cache[sid] = None
+                print(f"IMS station {sid}: {ex}")
+        return cache[sid]
+    for k, st in list(m.items()):
+        _n, lat, lon, _r, _e = config.LOCATIONS[k]
+        m[k], obs[k] = with_backup(st, get(st["id"]), backups(sts, st["id"], lat, lon), get)
     return {"ok": any(v for v in obs.values()), "map": m, "obs": obs, "t": int(time.time()),
             "n_stations": len(sts)}

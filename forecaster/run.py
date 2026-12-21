@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 import requests
 
 from . import trip as TRIP
-from . import ai, analysis, config, db, feed, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
+from . import ai, analysis, config, db, feed, health, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -276,7 +276,7 @@ class Bot:
     def step_rainbow(self, now):
         """owner-only trial: Rainbow.ai nowcast above the two verification gauges."""
         smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
-        st = {str(v["id"]): (v["lat"], v["lon"]) for v in smap.values() if v.get("lat") is not None}
+        st = {str(v.get("primary", v["id"])): (v["lat"], v["lon"]) for v in smap.values() if v.get("lat") is not None}
         st["home"] = (config.LOCATIONS["home"][1], config.LOCATIONS["home"][2])
         rb = self.state.setdefault("rainbow", {})
         rec = rainbow.run(self.s, st, rb)
@@ -303,7 +303,7 @@ class Bot:
             smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
             for k, st in smap.items():
                 if st.get("lat") is not None:
-                    gauges[str(st["id"])] = (st["lat"], st["lon"])
+                    gauges[str(st.get("primary", st["id"]))] = (st["lat"], st["lon"])   # a stand-in logs under the original id
         except Exception as e:
             print("radar gauges failed:", e)
             gauges = {}
@@ -400,6 +400,24 @@ class Bot:
         except Exception as ex:
             rec["ws02_err"] = type(ex).__name__
         append_log("temp", rec, now)
+
+    def step_health(self, now):
+        """21/12 (the owner asked): a sanity check four times a day against outside numbers.
+        Free (no AI). A problem is reported once it shows in two checks in a row, quietly, and
+        again only when it is over."""
+        slot = f"{now:%Y-%m-%d}-{now.hour}"
+        if now.hour not in health.HOURS or self.state.get("health_slot") == slot or not self.an:
+            return
+        self.state["health_slot"] = slot
+        found, facts = health.check(self.an, self.ims, self.state, now)
+        for f in facts["errors"]:
+            print("health source failed:", f)
+        append_log("health", {"t": int(now.timestamp()), "found": found, "facts": facts}, now)
+        h = self.state.setdefault("health", {})
+        msg = health.update(h, found)
+        h["t"] = int(now.timestamp())
+        if msg:
+            telegram.send(self.state, msg, silent=True)
 
     def want_ai(self, now):
         st = self.state
@@ -1160,6 +1178,7 @@ class Bot:
         if new_models and self.an:
             self._safe("log_fc", self.log_fc, now)
         self._safe("log_temp", self.log_temp, now)
+        self._safe("health", self.step_health, now)
         reason = "forced" if self.state.pop("force_ai", False) else self._safe("want_ai", self.want_ai, now)
         if reason:
             self._safe("ai", self.step_ai, now, reason)
