@@ -212,7 +212,7 @@ def run(session=None, extra=None):
     return process(grid, times, rates, extra, src="rv")
 
 
-STATIC_KM2 = 30        # a blob smaller than this that has not moved for an hour = ground echo
+STATIC_KM2 = 80        # a blob smaller than this that has not moved for an hour = ground echo (21/12: grew to ~47)
 
 
 def drop_static(grid, rates, frames=6, min_wet=5):

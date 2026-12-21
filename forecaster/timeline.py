@@ -549,9 +549,9 @@ def summary(hours, rad, now, days=None):
         if way and (wet is None or wet["src"] != "radar"):
             out["head"] = f"כנראה בלי גשם, אבל גשם שבדרך יכול להגיע {way}"
         # 21/12: nothing about rain to say today -> describe the day, and only the next rain
-        near_km = (rad or {}).get("nearest_km")
+        # rain somewhere around that is not coming our way is not news on a dry day
         if ((wet is None or wet["t"] >= hz_end) and not way and not stale and not rep and not strong
-                and not out.get("pre") and (near_km is None or near_km > 30)):
+                and not out.get("pre")):
             out["head"] = sky_sentence(hours, now)
             out["quiet"] = True
     # forecast line: what the forecaster says after the radar part - also only today/tonight
