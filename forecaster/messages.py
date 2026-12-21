@@ -105,7 +105,7 @@ def now_box(an, fc, now, key="home"):
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
     fc = R.region_fc(fc, region)
     hours = T.build(an, fc, now, loc=key, region=region)
-    sm = T.summary(hours, an["locations"][key].get("radar"), now)
+    sm = T.summary(hours, an["locations"][key].get("radar"), now, days=(an.get("days") or {}).get(region))
     return {"t": int(now.timestamp()), "head": sm["head"], "radar": sm["radar"], "fc": sm["fc"],
             "exp": sm.get("exp", 0)}
 
@@ -117,7 +117,7 @@ def timeline_text(an, fc, now, key="home"):
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
     fc = R.region_fc(fc, region)
     hours = T.build(an, fc, now, loc=key, region=region)
-    sm = T.summary(hours, an["locations"][key].get("radar"), now)
+    sm = T.summary(hours, an["locations"][key].get("radar"), now, days=(an.get("days") or {}).get(region))
     lines = [f"עכשיו ({now:%H:%M}): {sm['head']}", sm["radar"], sm["fc"]]
     for sg in T.segments(hours):
         lines.append(re.sub(r"<[^>]+>", "", seg_line(sg, now)).replace("&quot;", '"'))
@@ -139,7 +139,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     if fc.get("_rules"):
         out.append("<i>(בלי ניתוח AI כרגע - לפי המודלים והמכ\"ם)</i>")
     if kind != "evening":
-        sm = T.summary(hours, loc.get("radar"), now)
+        sm = T.summary(hours, loc.get("radar"), now, days=(an.get("days") or {}).get(region))
         out.append(f"<b>{e(sm['head'])}</b>")
         for line in (sm["radar"], sm["fc"]):
             if line:
@@ -159,11 +159,16 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     out += [seg_line(sg, now) for sg in segs[:9]]
     out.append(LINE)
     day = 1 if kind == "evening" else 0
-    ok, no = T.windows_text(T.ride_windows(hours, day, now))
+    win = T.ride_windows(hours, day, now)
     lab = "מחר " if day else ""
-    out.append(f"🚲 <b>לרכוב{(' ' + lab.strip()) if lab else ''}:</b> {', '.join(ok) if ok else 'אין זמן יבש'}")
-    if no:
-        out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
+    if win and not T.all_dry(win):     # 21/12: on a dry day the ride line says nothing - skip it
+        ok, no = T.windows_text(win)
+        out.append(f"🚲 <b>לרכוב{(' ' + lab.strip()) if lab else ''}:</b> {', '.join(ok) if ok else 'אין זמן יבש'}")
+        if no:
+            out.append(f"🚌 <b>אוטובוס:</b> {', '.join(no)}")
+    gg = [h.get("gust") or 0 for h in R.rest_of_day(loc["outlook"], now, day)]
+    if gg and max(gg) >= 40:
+        out.append(f"💨 <b>רוח חזקה {lab.strip()}</b> (משבים עד {max(gg):.0f} קמ\"ש) - רכיבה לא נוחה")
     if kind != "now":
         if kind == "evening":          # the evening message is about tomorrow: tomorrow's clothes
             day_s = (now + timedelta(days=1)).strftime("%Y-%m-%d")

@@ -410,7 +410,57 @@ def _fades(hours, now, after_h=3):
     return None
 
 
-def summary(hours, rad, now):
+def all_dry(win):
+    """a day's ride windows are all fine (no rain at all): the ride line says nothing."""
+    return bool(win) and all(ok for _s, _e, ok in win)
+
+
+def sky_sentence(hours, now):
+    """21/12: a dry day's headline describes the day, like weather apps do ("בלי גשם" says
+    nothing on a dry day, and nothing at all in summer). Day: sky + feel + high; night: low."""
+    hz_end, hz_txt = _horizon(now)
+    rows = [h for h in hours if h["t"] < hz_end and h.get("temp") is not None]
+    if not rows:
+        return f"בלי גשם {hz_txt}"
+    day = [h for h in rows if R.is_day(h["t"] + timedelta(minutes=30))]
+    gust = max((h.get("gust") or 0) for h in rows)
+    wind = ", עם רוח חזקה" if gust >= 40 else ""
+    cl = [h["cloud"] for h in (day or rows) if h.get("cloud") is not None]
+    cloud = sum(cl) / len(cl) if cl else None
+    if day and hz_txt != "הלילה":
+        tmax = max(h["temp"] for h in day)
+        adj = ("קר" if tmax < 12 else "קריר" if tmax < 18 else "נעים" if tmax <= 26
+               else "חם" if tmax <= 31 else "חם מאוד")
+        if tmax >= 27 and any((h.get("feels") or 0) - h["temp"] >= 2 for h in day):
+            adj += " ולח"
+        sky = ("יום שמשי" if cloud is None or cloud < 40 else "שמש בין עננים" if cloud < 75 else "יום מעונן")
+        head = f"{sky} ו{adj}" if sky.startswith("יום") else f"{sky}, {adj}"
+        return f"{head}, עד {tmax:.0f}°{wind}"
+    night = [h for h in rows if not R.is_day(h["t"] + timedelta(minutes=30))] or rows
+    tmin = min(h["temp"] for h in night)
+    sky = ("לילה בהיר" if cloud is None or cloud < 40 else "לילה מעונן חלקית" if cloud < 75 else "לילה מעונן")
+    adj = "קר" if tmin < 8 else "קריר" if tmin < 14 else "חם" if tmin >= 24 else ""
+    return f"{sky}{(' ו' + adj) if adj else ''}, יורד ל-{tmin:.0f}°{wind}"
+
+
+def next_rain(hours, now, days=None):
+    """'הגשם הבא: ...' after today's horizon, from the timeline, else the 10-day outlook; '' if none."""
+    hz_end, _t = _horizon(now)
+    h = next((h for h in hours if h["t"] >= hz_end and h["show"] != "none"), None)
+    if h is not None:
+        return f"🌧️ הגשם הבא: לפי התחזית {_from(h['t'], now)}"
+    last = hours[-1]["t"].date() if hours else now.date()
+    for d in days or []:
+        try:
+            dd = datetime.fromisoformat(d["date"]).date()
+        except (KeyError, ValueError):
+            continue
+        if dd > last and (d.get("p_wet") or 0) >= 0.5:
+            return f"🌧️ הגשם הבא: כנראה ביום {R.DAYS_FULL[dd.weekday()]} ({dd.day}/{dd.month})"
+    return ""
+
+
+def summary(hours, rad, now, days=None):
     """The headline for central TA, from the whole timeline (radar first, then the
     forecaster), plus one line per source. -> {head, radar, fc, exp}"""
     out = {"head": "", "radar": "", "fc": "", "exp": 0}
@@ -498,6 +548,12 @@ def summary(hours, rad, now):
         way = on_the_way(rad, now) if rad and not stale else ""
         if way and (wet is None or wet["src"] != "radar"):
             out["head"] = f"כנראה בלי גשם, אבל גשם שבדרך יכול להגיע {way}"
+        # 21/12: nothing about rain to say today -> describe the day, and only the next rain
+        near_km = (rad or {}).get("nearest_km")
+        if ((wet is None or wet["t"] >= hz_end) and not way and not stale and not rep and not strong
+                and not out.get("pre") and (near_km is None or near_km > 30)):
+            out["head"] = sky_sentence(hours, now)
+            out["quiet"] = True
     # forecast line: what the forecaster says after the radar part - also only today/tonight
     if fc_rows:
         hz_end, hz_txt = _horizon(now)
@@ -528,4 +584,7 @@ def summary(hours, rad, now):
             if fade and fade["t"] < hz_end:
                 out["fc"] = (f"🤖 תחזית: גשם לסירוגין עד בערך {_at(fade['t'], now)}, "
                              f"אחר כך רק אולי, עם הפסקות")
+    if out.get("quiet"):
+        out["radar"] = ""
+        out["fc"] = next_rain(hours, now, days)
     return out

@@ -22,7 +22,7 @@ def build(path, an, fc, now, key="home", outlook_days=None):
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
     fc = R.region_fc(fc, region)
     hours = T.build(an, fc, now, loc=key, region=region)
-    sm = T.summary(hours, an["locations"][key].get("radar"), now)
+    sm = T.summary(hours, an["locations"][key].get("radar"), now, days=(an.get("days") or {}).get(region))
     rows = []
     for h in hours:
         rows.append({

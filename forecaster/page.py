@@ -632,20 +632,26 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
 
     ai_fresh = bool(fc_meta) and not fc.get("_rules") and now.timestamp() - fc_meta.get("t", 0) < 3 * 3600
     E = []      # second row: tomorrow + days ahead
-    sm = T.summary(hours, rad, now)
+    sm = T.summary(hours, rad, now, days=(an.get("days") or {}).get(region))
 
     # ================= TODAY (first screen) =================
     h0 = hours[0] if hours else {}
     win_today = T.ride_windows(hours, 0, now)
     wet_soon = (h0.get("show", "none") != "none" or sm.get("near")
                 or (rad and rad.get("start") and rad["start"] - now.timestamp() < 40 * 60))
+    gust_today = max((h.get("gust") or 0 for h in R.rest_of_day(loc["outlook"], now, 0)), default=0)
     if wet_soon:
         pill = '<span class="pill no">🚌 עכשיו עדיף אוטובוס</span>'
-    else:
+    elif win_today and not T.all_dry(win_today):
+        # 21/12: "until" only when rain really comes later (not the end of the window at 23:00)
         until = ""
-        if win_today and win_today[0][2]:
+        if win_today[0][2] and len(win_today) > 1:
             until = f" עד {T.fmt_window(win_today[0][0], win_today[0][1]).split('-')[1]}"
         pill = f'<span class="pill ok">🚲 עכשיו אפשר לרכוב{until}</span>'
+    else:
+        pill = ""                       # a dry day: nothing to say about riding
+    if gust_today >= 40:
+        pill += f' <span class="pill no">💨 רוח חזקה (עד {gust_today:.0f} קמ"ש) - רכיבה לא נוחה</span>'
     rkey = h0.get("show", "none")
     icon = (rain_icon(rkey, sun_peek(h0.get("cloud"), now)) if rkey != "none"
             else R.hour_icon({"p": 0, "mm": 0, "cloud": h0.get("cloud")}, now))
@@ -672,7 +678,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
     else:
         chart = next_rain_bars(hours, now)
     ride = ""
-    if win_today:
+    if win_today and not T.all_dry(win_today):
         ride = (f'<div class="dayh">🚲 מתי לרכוב היום</div>{ride_bar(win_today, "עכשיו")}')
     _l = config.LOCATIONS.get(key)
     _ch = R.rain_chances(hours)
@@ -730,7 +736,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
                  + (f'<p class="lead">{e(txt["tomorrow"])}</p>' if ai_fresh and txt.get("tomorrow") else "")
                  + (f'<p class="sub" style="margin-bottom:8px">{e(tline)}</p>' if tline else "")
                  + seg_rows(tmr, now)
-                 + (f'<div class="dayh">🚲 מתי לרכוב מחר</div>{ride_bar(win_t)}' if win_t else "")
+                 + (f'<div class="dayh">🚲 מתי לרכוב מחר</div>{ride_bar(win_t)}' if win_t and not T.all_dry(win_t) else "")
                  + relm + '</section>')
     od = outlook_days.get(region) if isinstance(outlook_days, dict) else (outlook_days if region == "dan" else None)
     dh = days_html(od, fc.get("days"), now, loc["outlook"])

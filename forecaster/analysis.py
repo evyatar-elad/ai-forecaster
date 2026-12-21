@@ -280,6 +280,7 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
         res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs, "yesterday": yest,
                                "outlook": ol[:48], "advice": advice(ol, rn), "fix": fix}
     res["_radar_loc"] = radar_data["locations"] if radar_data else {}
+    res["days"] = (models_data or {}).get("outlook") or {}     # 10 days per region: "next rain" on dry days
     for reg in config.REGIONS:
         roll = region_rollup(outlooks, reg) if models_data else []
         res["regions"][reg] = {"name": config.REGIONS[reg], "outlook": roll[:72]}
