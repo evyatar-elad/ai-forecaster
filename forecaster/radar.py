@@ -212,9 +212,41 @@ def run(session=None, extra=None):
     return process(grid, times, rates, extra, src="rv")
 
 
+STATIC_KM2 = 30        # a blob smaller than this that has not moved for an hour = ground echo
+
+
+def drop_static(grid, rates, frames=6, min_wet=5):
+    """21/12: on a clear night a small echo appeared west of Jerusalem at dusk and sat on the
+    same pixels for 1.5 hours (beam bending to the hills under the night inversion). The
+    motion field then sent it "towards" Jerusalem: "rain on the way, 21:30-23:50" on a dry
+    night. Small blobs wet at the same pixels in min_wet of the last `frames` frames are
+    removed from every frame (copies). A real shower moves; widespread rain is bigger."""
+    if len(rates) < frames:
+        return rates
+    from scipy import ndimage
+    wet = sum((r > 0.2).astype(np.int16) for r in rates[-frames:]) >= min_wet
+    if not wet.any():
+        return rates
+    lab, n = ndimage.label(wet)
+    if not n:
+        return rates
+    size_km2 = ndimage.sum(np.ones_like(lab), lab, index=np.arange(1, n + 1)) * grid.km_per_px ** 2
+    small = np.flatnonzero(size_km2 < STATIC_KM2) + 1
+    if not len(small):
+        return rates
+    mask = ndimage.binary_dilation(np.isin(lab, small), iterations=2)
+    out = []
+    for r in rates:
+        r = r.copy()
+        r[mask] = 0.0
+        out.append(r)
+    return out
+
+
 def process(grid, times, rates, extra=None, src="rv"):
     """shared by RainViewer and the IMS radar: frames (10 min apart, mm/h) -> motion,
     nowcast and what each place / rain gauge sees."""
+    rates = drop_static(grid, rates)
     uv, fc = nowcast(rates)
     step_s = 600
     # motion: px per 10 min -> km/h, direction it comes FROM (meteorological)

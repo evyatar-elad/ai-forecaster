@@ -23,12 +23,12 @@ COMMANDS = [  # shown in Telegram's "/" menu
     ("ai", "ניתוח חדש עכשיו"),
     ("help", "עזרה"),
 ]
-HELP = """שלום! אני החזאי של אביתר 🌦
+HELP = """שלום! אני החזאי של אביתר 🌦️
 
 <b>מה אני שולח</b>
 ☀️ 06:30 - תחזית להיום (בלי צליל)
 🌙 20:30 - תחזית למחר (בלי צליל)
-🌧 התראה כשגשם מתקרב למרכז ת"א (ראו /alerts)
+🌧️ התראה כשגשם מתקרב למרכז ת"א (ראו /alerts)
 
 <b>פקודות</b> - גם בכפתור התפריט ליד שורת הכתיבה
 /now - מה קורה עכשיו
@@ -47,9 +47,9 @@ HELP = """שלום! אני החזאי של אביתר 🌦
 • מה ללבוש מחר בערב בירושלים?
 • מתי הכי כדאי לחזור הביתה היום?"""
 
-FRIEND_HELP = """זה החזאי האישי של אביתר 🌦
+FRIEND_HELP = """זה החזאי האישי של אביתר 🌦️
 ☀️ 06:30 תחזית להיום ו-🌙 20:30 למחר (בשקט)
-🌧 התראה כשגשם מתקרב לבית שלך
+🌧️ התראה כשגשם מתקרב לבית שלך
 
 /now - מה קורה עכשיו
 /makam - תמונת מכ"ם מעל הבית (עכשיו, +30, +60 דק')
@@ -135,7 +135,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
     fc = R.region_fc(fc, region)
     hours = T.build(an, fc, now, loc=key, region=region)
     loc = an["locations"][key]
-    out = [f"<b>🌦 {e(title)} · {R.day_short(now)} {now:%H:%M}</b>"]
+    out = [f"<b>🌦️ {e(title)} · {R.day_short(now)} {now:%H:%M}</b>"]
     if fc.get("_rules"):
         out.append("<i>(בלי ניתוח AI כרגע - לפי המודלים והמכ\"ם)</i>")
     if kind != "evening":

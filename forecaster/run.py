@@ -750,7 +750,7 @@ class Bot:
             self.an = an
         key = self.ukey(cid)
         telegram.send_to(self.chat_of(cid), f"👍 שמרתי: {html.escape(label)}. מעכשיו:\n"
-                         "☀️ 06:30 תחזית להיום · 🌙 20:30 תחזית למחר (בשקט)\n🌧 התראה כשגשם מתקרב לבית\n"
+                         "☀️ 06:30 תחזית להיום · 🌙 20:30 תחזית למחר (בשקט)\n🌧️ התראה כשגשם מתקרב לבית\n"
                          "/now בכל רגע, ואפשר לשאול אותי שאלות (עד 3 ביום).\n"
                          f'📱 הקישור האישי שלך לאתר (פותחים פעם אחת, והאתר זוכר): {self.site_link(cid)}',
                          markup={"remove_keyboard": True})
@@ -773,7 +773,7 @@ class Bot:
                              "2. לוחצים \"📲 לחבר את הטלגרם\"\n"
                              "3. טלגרם נפתח, ולוחצים כאן התחל (Start)\n"
                              "זהו - מאותו רגע תחזיות והתראות יגיעו גם לכאן.",
-                             markup={"inline_keyboard": [[{"text": "🌦 לאתר", "url": messages.PAGE}]]})
+                             markup={"inline_keyboard": [[{"text": "🌦️ לאתר", "url": messages.PAGE}]]})
             return
         if u is None and ev.get("data") != "tg:new":    # first message: site user or new here?
             telegram.send_to(ev["chat"], f"היי {html.escape(ev.get('name', ''))}! זה החזאי האישי של אביתר. "

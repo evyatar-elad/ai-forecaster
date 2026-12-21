@@ -252,9 +252,24 @@ def sun_peek(cloud, t):
     return 2 if cloud < 50 else 1 if cloud < 75 else 0
 
 
+def day_icon(r):
+    """days ahead: the same icon set as the hours (21/12: the owner saw black emoji next to
+    coloured ones) - graded rain SVG on rainy days, coloured sky emoji otherwise."""
+    p = r.get("p_wet")
+    mm = r.get("precipitation_sum") or 0
+    if p is None:
+        p = 0.7 if mm >= 1 else 0.1
+    if p < 0.5:
+        return R.daily_icon(r)
+    key = ("heavy" if mm >= 15 or (r.get("weather_code") or 0) >= 95 else "moderate" if mm >= 5
+           else "light" if mm >= 1 or p >= 0.7 else "drizzle")
+    cloud = r.get("cloud_cover_mean")
+    return rain_icon(key, 0 if cloud is None or cloud >= 75 else 1 if cloud >= 50 else 2)
+
+
 def rain_icon(key, sun=0):
     """graded rain icon (inline SVG): the same cloud with more and longer drops as the
-    rain gets stronger, so light and heavy never look alike (emoji did: 🌦 vs 🌧).
+    rain gets stronger, so light and heavy never look alike (emoji did: 🌦️ vs 🌧️).
     sun 1/2: a small / bigger sun peeking behind the cloud (showers with sunny breaks)."""
     if key not in ("drizzle", "light", "moderate", "heavy", "violent"):
         return R.RAIN.get(key, ("", "", ""))[1]
@@ -377,7 +392,7 @@ def days_html(outlook_days, ai_days, now, hourly=None):
                + (f", {R.wind_word(gust)} (עד {gust:.0f} קמ\"ש)" if gust else ""))
         far = ' <span class="far" title="רחוק - עוד עשוי להשתנות">~</span>' if dd >= 4 else ""
         cubes.append(f'<div class="dayrow"{tipattr(tip)}><div class="dn">{name}{far}<small>{d.day}/{d.month}</small></div>'
-                     f'<div class="di">{R.daily_icon(r)}</div>'
+                     f'<div class="di">{day_icon(r)}</div>'
                      f'<div class="dt">{e(texts.get(r["date"], ""))}{rain}</div>'
                      f'<div class="dtemp"><span class="dmax">{r["temperature_2m_max"]:.0f}°<small>יום</small></span>'
                      f'<span class="dmin">{r["temperature_2m_min"]:.0f}°<small>לילה</small></span></div></div>')
@@ -463,7 +478,7 @@ def radars_html(r, rb_state):
         from datetime import datetime as _d3
         def _w(v):
             return "-" if v is None else ("יבש" if v < 0.1 else R.RAIN[R.rate_key(max(v, 0.2))][0])
-        REP = {"heavy": "⛈️ כתבת: חזק", "light": "🌦 כתבת: קצת", "dry": "☀️ כתבת: יבש"}
+        REP = {"heavy": "⛈️ כתבת: חזק", "light": "🌦️ כתבת: קצת", "dry": "☀️ כתבת: יבש"}
         hr = ['<tr><th>שעה</th><th>השירות</th><th>RainViewer</th><th>Rainbow</th><th>Rainbow +30</th><th>אתה</th></tr>']
         for x in reversed(r["home"]):
             hr.append(f'<tr><td>{_d3.fromtimestamp(x["t"], config.TZ):%H:%M}</td><td>{_w(x.get("ims"))}</td><td>{_w(x["rv"])}</td>'

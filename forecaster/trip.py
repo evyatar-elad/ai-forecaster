@@ -347,7 +347,7 @@ def build(plan, fcs, geo, radar_now, ai_days, now_il):
             if f["snow_h"]:
                 sky.append(f"❄️ שלג {f['snow_h']}" + (f" (עד {f['snow_cm']:g} ס\"מ)" if f["snow_cm"] >= 0.5 else ""))
             if f["rain_h"]:
-                sky.append(f"☔ גשם {f['rain_h']}")
+                sky.append(f"☔️ גשם {f['rain_h']}")
             if not f["snow_h"] and not f["rain_h"]:
                 sky.append("בלי גשם ובלי שלג")
             sky.append(f"☀️ שמש {f['sun_h']}" if f["sun_h"] else "☁️ כמעט בלי שמש")

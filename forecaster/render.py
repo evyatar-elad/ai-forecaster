@@ -9,8 +9,8 @@ from . import config
 RAIN = {  # key -> (word, icon, explanation)
     "none": ("יבש", "☀️", "לא יורד"),
     "drizzle": ("טפטוף", "💧", "בקושי מרטיב"),
-    "light": ("גשם קל", "🌦", "נרטבים לאט, מטריה מספיקה"),
-    "moderate": ("גשם בינוני", "🌧", "נרטבים תוך דקות, שלוליות"),
+    "light": ("גשם קל", "🌦️", "נרטבים לאט, מטריה מספיקה"),
+    "moderate": ("גשם בינוני", "🌧️", "נרטבים תוך דקות, שלוליות"),
     "heavy": ("גשם חזק", "⛈️", "שלוליות גדולות, נעלי גשם"),
     "violent": ("גשם עז", "⛈️", "הצפות בכבישים"),
 }
@@ -264,7 +264,7 @@ def hour_icon(h, dt):
     if p >= 0.5:
         return RAIN[rate_key(max(h["mm"] or 0, 0.2))][1]
     if p >= 0.25:
-        return "🌦" if day else "🌧"
+        return "🌦️" if day else "🌧️"
     c = h.get("cloud") or 0
     if c < 30:
         return "☀️" if day else "🌙"
@@ -280,15 +280,15 @@ def daily_icon(r):
     if p is None:
         p = 0.7 if mm >= 1 else 0.1
     if p >= 0.7:
-        return "⛈️" if mm >= 15 or (r.get("weather_code") or 0) >= 95 else "🌧"
+        return "⛈️" if mm >= 15 or (r.get("weather_code") or 0) >= 95 else "🌧️"
     if p >= 0.5:
-        return "🌦"
+        return "🌦️"
     # below 50% it will most likely NOT rain: show the sky (the chance is printed next to it)
     cloud = r.get("cloud_cover_mean")
     if cloud is None:                       # older data: fall back to the weather code
         code = r.get("weather_code") or 0
-        return "☀️" if code <= 1 else ("🌤" if code <= 2 else "☁️")
-    return "☀️" if cloud < 25 else "🌤" if cloud < 50 else "⛅️" if cloud < 80 else "☁️"
+        return "☀️" if code <= 1 else ("🌤️" if code <= 2 else "☁️")
+    return "☀️" if cloud < 25 else "🌤️" if cloud < 50 else "⛅️" if cloud < 80 else "☁️"
 
 def wear_rules(feels_min, rain_p, gust):
     if feels_min is None:
