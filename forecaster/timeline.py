@@ -585,6 +585,8 @@ def summary(hours, rad, now, days=None):
                 out["fc"] = (f"🤖 תחזית: גשם לסירוגין עד בערך {_at(fade['t'], now)}, "
                              f"אחר כך רק אולי, עם הפסקות")
     if out.get("quiet"):
-        out["radar"] = ""
+        d = (rad or {}).get("doubt")
+        out["radar"] = (f"📡 רק מכ\"ם אחד מראה משהו קטן שאולי יגיע סביב {_round5(_local(d['t'])):%H:%M}. "
+                        f"המכ\"ם השני והתחזית לא רואים גשם, אז כנראה לא יירד") if d else ""
         out["fc"] = next_rain(hours, now, days)
     return out

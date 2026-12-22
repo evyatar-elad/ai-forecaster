@@ -119,9 +119,55 @@ def fetch_frames(grid: Grid, session=None):
 
 
 # ---------- nowcast ----------
-def nowcast(rates: list, steps=config.NOWCAST_STEPS):
+MAX_KMH = 130          # faster than any rain here: a motion vector above it is an artefact
+
+
+def split_standing(rates, km_per_px):
+    """22/12: which small blobs of the newest frame did not move? Compare a blob (under STATIC_KM2)
+    with the rain within 4 km of it in each of the 3 frames before. Standing = present in at least 2
+    of them, and in the OLDEST one it still covers half of the smaller of the two (so an echo that
+    grows or shrinks in place counts, and a slow real shower, which slides off its old place,
+    does not). -> mask of its pixels. It stays on the map where it is, but it is never carried
+    anywhere, and it does not take part in the motion estimate."""
+    from scipy import ndimage
+    last = rates[-1] > 0.2
+    mask = np.zeros(last.shape, bool)
+    if len(rates) < 4 or not last.any():
+        return mask
+    lab, n = ndimage.label(ndimage.binary_dilation(last, iterations=1))
+    lab[~last] = 0
+    size = np.bincount(lab.ravel(), minlength=n + 1)
+    pad = int(round(4 / km_per_px))
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        if sl is None or size[i] * km_per_px ** 2 >= STATIC_KM2:
+            continue
+        win = tuple(slice(max(0, x.start - pad), x.stop + pad) for x in sl)
+        me = lab[win] == i
+        cover = []                                  # oldest first
+        for r in rates[-4:-1]:
+            prev = r[win] > 0.2
+            if prev.sum() >= 3:
+                both = (ndimage.binary_dilation(prev, iterations=1) & me).sum()
+                cover.append(both / min(me.sum(), prev.sum()))
+        if len(cover) >= 2 and cover[0] >= 0.5:
+            mask[win] |= me
+    return mask
+
+
+def nowcast(rates: list, steps=config.NOWCAST_STEPS, km_per_px=0.5):
     """rates: list of 2D mm/h arrays (10-min apart, oldest first).
-    -> (motion field 2xHxW px/step, forecast array steps x H x W)."""
+    -> (motion field 2xHxW px/step, forecast array steps x H x W, the standing blobs' mask)."""
+    from scipy import ndimage
+    still = split_standing(rates, km_per_px)
+    stay = np.where(still, rates[-1], 0.0)
+    if still.any():
+        hole = ndimage.binary_dilation(still, iterations=3)
+        rates = [np.where(hole, 0.0, r) for r in rates[-4:]]
+    uv, fc = _advect(rates, steps, MAX_KMH / 6 / km_per_px)
+    return uv, np.maximum(fc, stay), still
+
+
+def _advect(rates, steps, max_px):
     from pysteps import motion
     from pysteps.extrapolation import semilagrangian
     from pysteps.utils import transformation
@@ -132,6 +178,8 @@ def nowcast(rates: list, steps=config.NOWCAST_STEPS):
     db, _ = transformation.dB_transform(stack, threshold=0.1, zerovalue=-15.0)
     db[~np.isfinite(db)] = -15.0
     uv = motion.get_method("LK")(db)
+    sp = np.hypot(uv[0], uv[1])
+    uv = uv * np.minimum(1.0, max_px / np.maximum(sp, 1e-6))
     fc = semilagrangian.extrapolate(stack[-1], uv, steps)
     fc = np.nan_to_num(fc, nan=0.0)
     fc[fc < 0] = 0
@@ -243,14 +291,43 @@ def drop_static(grid, rates, frames=6, min_wet=5):
     return out
 
 
+GLITCH_KM = 25         # rain does not cross more than this in 10 minutes (150 km/h)
+
+
+def drop_glitches(grid, rates):
+    """22/12: RainViewer published two broken frames (thousands of wet pixels out of nowhere, gone
+    in the next frame); the motion field made of them sent a ground echo from the Jerusalem hills to
+    Tel Aviv: "light rain starts at 20:05" on a dry evening. Rain in a frame with no rain within
+    GLITCH_KM in BOTH neighbouring frames is removed. The newest frame has only one neighbour, so
+    it is never touched: new rain is never hidden."""
+    from scipy import ndimage
+    wet = [r > 0.2 for r in rates]
+    out = list(rates)
+    for i in range(1, len(rates) - 1):
+        if not wet[i].any():
+            continue
+        around = wet[i - 1] | wet[i + 1]
+        if not around.any():
+            out[i] = np.zeros_like(rates[i])
+            continue
+        lab, n = ndimage.label(wet[i])
+        far = ndimage.distance_transform_edt(~around) * grid.km_per_px
+        near = ndimage.minimum(far, lab, np.arange(1, n + 1))
+        bad = np.flatnonzero(near > GLITCH_KM) + 1
+        if len(bad):
+            out[i] = np.where(np.isin(lab, bad), 0.0, rates[i]).astype(rates[i].dtype)
+    return out
+
+
 def process(grid, times, rates, extra=None, src="rv"):
     """shared by RainViewer and the IMS radar: frames (10 min apart, mm/h) -> motion,
     nowcast and what each place / rain gauge sees."""
-    rates = drop_static(grid, rates)
-    uv, fc = nowcast(rates)
+    rates = drop_static(grid, drop_glitches(grid, rates))
+    uv, fc, still = nowcast(rates, km_per_px=grid.km_per_px)
     step_s = 600
     # motion: px per 10 min -> km/h, direction it comes FROM (meteorological)
-    active = rates[-1] > 0.2
+    moving = np.where(still, 0.0, rates[-1])       # standing echoes are not "on the way" anywhere
+    active = moving > 0.2
     if active.sum() > 20:
         u = float(np.median(uv[0][active]))
         v = float(np.median(uv[1][active]))
@@ -270,7 +347,7 @@ def process(grid, times, rates, extra=None, src="rv"):
             "future": [{"t": times[-1] + (i + 1) * step_s, "rate": p[0], "near": p[1]}
                        for i, p in enumerate(fut)],
             "nearest_km": nearest_rain_km(grid, rates[-1], lat, lon),
-            "approach": approach(grid, rates[-1], lat, lon, u, v, times[-1]),
+            "approach": approach(grid, moving, lat, lon, u, v, times[-1]),
             # strongest rain within 15 km now: convective cells can grow, so be humble
             "max15": point_series(grid, [rates[-1]], lat, lon, rad_km=15)[0][1],
         }

@@ -154,7 +154,7 @@ def _radar_point(s, grid, lat, lon):
     times = [t for t, _ in frames]
     rates = [radar.dbz_to_rate(d) for _, d in frames]
     del frames
-    _uv, fc = radar.nowcast(rates)
+    _uv, fc, _still = radar.nowcast(radar.drop_glitches(grid, rates), km_per_px=grid.km_per_px)
     now = time.time()
     if True:
         past = radar.point_series(grid, rates, lat, lon)

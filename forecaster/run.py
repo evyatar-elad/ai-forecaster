@@ -118,7 +118,10 @@ def merge_radars(ims, rv, f_ims=1.0, f_rv=1.0):
                 f["rate"], f["near"] = (0.0, 0.0) if jlm else (round(a, 2), round(an, 2))
                 continue
             b, bn = (o["rate"] or 0) * f_rv, (o["near"] or 0) * f_rv
+            # one radar has rain here and the other is dry for 3 km around (analysis.hold_unconfirmed)
+            f["one"] = (a < 0.2 and an < 0.2) != (b < 0.2 and bn < 0.2)
             f["rate"], f["near"] = (round(b, 2), round(bn, 2)) if jlm else (round(max(a, b), 2), round(max(an, bn), 2))
+        loc["ap_one"] = other.get("nearest_km") is None        # the other radar is dry everywhere
         loc["max15"] = round(max((loc.get("max15") or 0) * f_ims, (other.get("max15") or 0) * f_rv), 2)
         if jlm:
             loc["nearest_km"], loc["approach"] = other.get("nearest_km"), other.get("approach")

@@ -1,0 +1,19 @@
+name: nowcast-diag
+# Old vs new radar nowcast on archived rain (numbers only).
+on: { workflow_dispatch: { inputs: { old: { description: "commit with the old radar.py", required: true } } } }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 200 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - run: git show "$OLD:forecaster/radar.py" > forecaster/radar_old.py
+        env: { OLD: "${{ inputs.old }}" }
+      - env:
+          IMS_DATA_USER: ${{ secrets.IMS_DATA_USER }}
+          IMS_DATA_PASS: ${{ secrets.IMS_DATA_PASS }}
+        run: python tools/nowcast_diag.py forecaster/radar_old.py

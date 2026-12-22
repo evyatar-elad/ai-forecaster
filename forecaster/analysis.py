@@ -102,6 +102,56 @@ def fix_with_station(ol, obs, now, max_age_min=75):
     return {"d_temp": round(d_t, 1), "d_wind": round(d_w, 1)}
 
 
+HOLD_MIN = 20          # rain closer than this is shown even if only one radar has it
+HOLD_P = 0.10
+
+
+def hold_unconfirmed(loc, outlook, now):
+    """22/12: "light rain starts at 20:05" came from one radar only, 75 minutes ahead, while the other
+    radar was dry and every model said 0%. In the log (6-22/12) such a step was wrong in most cases.
+    A future wet stretch is held back (rate 0, kept in loc["doubt"] for a small note) only when ALL
+    hold: it starts more than HOLD_MIN from now, every step of it is seen by one radar only, and the models
+    give under HOLD_P for the hour before, of and after it. Closer than that, or confirmed: shown."""
+    for f in loc["future"]:                        # the same radar data serves several rounds: start clean
+        if "held" in f:
+            f["rate"], f["near"] = f.pop("held")
+    if "held_ap" in loc:
+        loc["approach"] = loc.pop("held_ap")
+    loc.pop("doubt", None)
+    if not outlook:
+        return
+    p = {}
+    for h in outlook:
+        p[int(datetime.fromisoformat(h["t"]).replace(tzinfo=config.TZ).timestamp())] = h["p"] or 0
+    ts = now.timestamp()
+
+    def dry_models(t):
+        hr = int(t // 3600 * 3600)
+        v = [p[x] for x in (hr - 3600, hr, hr + 3600) if x in p]
+        return len(v) >= 2 and max(v) < HOLD_P
+    if (loc["past"][-1]["near"] or 0) < 0.2:       # rain already around the place is never held back
+        runs, cur = [], []
+        for f in loc["future"]:
+            if (f["rate"] or 0) >= 0.2 or (f["near"] or 0) >= 0.2:
+                cur.append(f)
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        for run in runs:
+            if run[0]["t"] - ts > HOLD_MIN * 60 and all(f.get("one") and dry_models(f["t"]) for f in run):
+                wet = [f for f in run if (f["rate"] or 0) >= 0.2]
+                if wet and "doubt" not in loc:
+                    loc["doubt"] = {"t": wet[0]["t"], "peak": max(f["rate"] for f in wet)}
+                for f in run:
+                    f["held"] = (f["rate"], f["near"])
+                    f["rate"] = f["near"] = 0.0
+    ap = loc.get("approach")
+    if ap and loc.get("ap_one") and ap["a"] - ts > HOLD_MIN * 60 and dry_models(ap["a"]) and dry_models(ap["b"]):
+        loc["held_ap"], loc["approach"] = ap, None
+
+
 def radar_now(loc_radar, outlook=None, obs=None):
     """Radar view of one point for the next 2 hours: raining now? when does rain
     start / stop, how strong. Conservative on "stops": the point AND everything
@@ -158,7 +208,7 @@ def radar_now(loc_radar, outlook=None, obs=None):
             "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
             "stop_model": stop_model, "horizon": horizon,
             "peak": round(peak, 1), "nearest_km": loc_radar.get("nearest_km"),
-            "approach": loc_radar.get("approach")}
+            "approach": loc_radar.get("approach"), "doubt": loc_radar.get("doubt")}
 
 
 def episodes(outlook, hours=48):
@@ -258,6 +308,8 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
         obs = ((ims_data or {}).get("obs") or {}).get(k)
         fix = fix_with_station(ol, obs, now)
         outlooks[k] = ol
+        if radar_data:
+            hold_unconfirmed(radar_data["locations"][k], ol, now)
         rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
         if rn and radar_factor:
             rn["rate"] = round(rn["rate"] * radar_factor, 1)
