@@ -349,6 +349,13 @@ class Bot:
         for k, loc in self.radar["locations"].items():
             p = loc["past"][-1]
             rec[k] = [p["rate"], p["near"]]
+        held = {k: [loc["doubt"]["t"], loc["doubt"]["peak"]]      # rain hidden by analysis.hold_unconfirmed:
+                for k, loc in self.radar["locations"].items() if loc.get("doubt")}   # was it right?
+        held_ap = [k for k, loc in self.radar["locations"].items() if loc.get("held_ap")]
+        if held:
+            rec["held"] = held
+        if held_ap:
+            rec["held_ap"] = held_ap
         hp = self.radar["locations"].get("home", {}).get("past", [{}])[-1]
         if "ims_rate" in hp:                          # IMS alone above the home (blind-strip count)
             rec["ims_home"] = [hp["ims_rate"], hp.get("ims_near")]
