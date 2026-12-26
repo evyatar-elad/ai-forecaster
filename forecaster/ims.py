@@ -99,6 +99,21 @@ def fresh(obs, now=None):
     return a is not None and a <= STALE_MIN
 
 
+# The two gauges the radars are scored against, under a fixed name in the logs. 23/12: IMS gave
+# Givat Ram a new number (22 -> 512), and Jerusalem silently dropped out of the radar scores.
+GAUGE_NAMES = {"home": "178", "givat_shaul": "22"}
+
+
+def gauge_points(smap):
+    """station map -> {name in the logs: (lat, lon)}; a stand-in keeps the original's name."""
+    out = {name: (smap[k]["lat"], smap[k]["lon"]) for k, name in GAUGE_NAMES.items()
+           if (smap.get(k) or {}).get("lat") is not None}
+    for v in smap.values():
+        if v.get("lat") is not None and (v["lat"], v["lon"]) not in out.values():
+            out[str(v.get("primary", v["id"]))] = (v["lat"], v["lon"])
+    return out
+
+
 def backups(sts, primary, lat, lon):
     """other stations near the place (closest first) that measure both rain and temperature."""
     c = [(round(_km(lat, lon, s["lat"], s["lon"]), 1), s) for s in sts

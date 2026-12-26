@@ -280,7 +280,7 @@ class Bot:
     def step_rainbow(self, now):
         """owner-only trial: Rainbow.ai nowcast above the two verification gauges."""
         smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
-        st = {str(v.get("primary", v["id"])): (v["lat"], v["lon"]) for v in smap.values() if v.get("lat") is not None}
+        st = ims.gauge_points(smap)
         st["home"] = (config.LOCATIONS["home"][1], config.LOCATIONS["home"][2])
         rb = self.state.setdefault("rainbow", {})
         rec = rainbow.run(self.s, st, rb)
@@ -305,9 +305,7 @@ class Bot:
             gauges = {}
             # right after a restart self.ims is still empty: use the saved station map
             smap = (self.ims or {}).get("map") or (self.state.get("ims") or {}).get("map") or {}
-            for k, st in smap.items():
-                if st.get("lat") is not None:
-                    gauges[str(st.get("primary", st["id"]))] = (st["lat"], st["lon"])   # a stand-in logs under the original id
+            gauges = ims.gauge_points(smap)
         except Exception as e:
             print("radar gauges failed:", e)
             gauges = {}

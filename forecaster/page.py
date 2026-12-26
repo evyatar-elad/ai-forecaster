@@ -472,8 +472,8 @@ def radars_html(r, rb_state):
         return f'{c["csi"]}%' if c.get("csi") is not None else "-"
     if st:
         out.append(f'<p>לפי תחנה (עכשיו): <b>תל אביב חוף</b> - השירות {_c("178", "ims")}, RainViewer {_c("178", "rv")}, '
-                   f'Rainbow {_c("178", "rb")}. <b>גבעת רם</b> - השירות {_c("22", "ims")} (הסריקה הנמוכה שלו חסומה בהרים, '
-                   f'ולכן בירושלים הבוט משתמש רק ב-RainViewer), RainViewer {_c("22", "rv")}, Rainbow {_c("22", "rb")}.</p>')
+                   f'Rainbow {_c("178", "rb")}. <b>גבעת רם</b> - השירות {_c("22", "ims")} (הסריקה הנמוכה שלו חסומה בהרים; '
+                   f'מ-20/12 נוספה סריקה גבוהה, והציון עוד כולל את הימים שלפניה), RainViewer {_c("22", "rv")}, Rainbow {_c("22", "rb")}.</p>')
     if r.get("home"):
         from datetime import datetime as _d3
         def _w(v):
