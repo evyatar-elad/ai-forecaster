@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 import requests
 
 from . import trip as TRIP
-from . import ai, analysis, config, db, feed, health, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, timeline, verify
+from . import ai, analysis, config, db, feed, health, ims, ims_radar, maps, messages, models, page, radar, rainbow, render, telegram, tempfix, timeline, verify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -190,6 +190,7 @@ class Bot:
             self.fc = None
         self.syn_text = self.state.get("syn_text")
         self.outlook = load(os.path.join(DATA, "outlook.json"), None)
+        self.outlook_fx = self.outlook           # with the learned temperature correction (attach_extras)
         self.ims = None
         self.verify = load(os.path.join(DATA, "verification.json"), None)
         self.users = {}                       # friends: chat id -> record (Supabase or local file)
@@ -376,6 +377,35 @@ class Bot:
             rec["regions"][reg] = [[h["t"][5:13], h["p"], h["mm"], h["models"]] for h in r["outlook"][:36]]
         append_log("fc", rec, now)
 
+    def attach_extras(self, now):
+        """what analysis.build needs next to the hourly models: the learned temperature error
+        (tempfix) and the 10-day table, already corrected. self.outlook itself stays raw (saved)."""
+        hist = tempfix.load(DATA, now)
+        self.outlook_fx = tempfix.days(self.outlook, hist, now)
+        if self.models is not None:
+            self.models["_tfix"], self.models["outlook"] = hist, self.outlook_fx
+
+    def log_tmodel(self, now):
+        """once an hour: the models' own temperature, clouds and rain chance (tempfix learns from it)."""
+        hk = now.strftime("%Y-%m-%dT%H")
+        if self.state.get("tmodel_log_h") == hk or not self.an:
+            return
+        self.state["tmodel_log_h"] = hk
+        rec = {"t": int(now.replace(minute=0, second=0, microsecond=0).timestamp())}
+        for k in tempfix.KEYS:
+            ol = (self.an["locations"].get(k) or {}).get("outlook") or []
+            if ol and ol[0]["t"][:13] == hk:
+                rec[k] = [ol[0].get("temp_model", ol[0]["temp"]), ol[0]["cloud"], ol[0]["p"]]
+        append_log("tmodel", rec, now)
+        day = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+        if now.hour >= 20 and self.state.get("tdays_log") != day and isinstance(self.outlook, dict):
+            self.state["tdays_log"] = day
+            for reg, rows in self.outlook.items():
+                r = next((x for x in rows if x["date"] == day and x.get("temperature_2m_min") is not None), None)
+                if r:
+                    append_log("tdays", {"date": day, "reg": reg, "min": r["temperature_2m_min"], "max": r["temperature_2m_max"],
+                                         "cloud": r.get("cloud_cover_mean"), "p": r.get("p_wet")}, now)
+
     def log_temp(self, now):
         """18/12, once an hour: model vs station temperature and "feels like" (did the station fix
         help?), and the 02ws (Yerushamayim) Jerusalem roof station + their forecast, as a yardstick.
@@ -391,9 +421,10 @@ class Bot:
             if not ol:
                 continue
             r0 = ol[0]
-            ahead = {str(n): ol[n]["temp"] for n in (3, 6, 12) if len(ol) > n}
+            ahead = {str(n): ol[n]["temp"] for n in (3, 6, 12, 24, 36) if len(ol) > n}
+            raw = {n: ol[int(n)].get("temp_model", ol[int(n)]["temp"]) for n in ahead}      # without any correction
             rec["loc"][k] = {"model": [r0.get("temp_model", r0["temp"]), r0.get("feels_model", r0.get("feels")), r0.get("wind")],
-                             "shown": [r0["temp"], r0.get("feels")], "ahead": ahead,
+                             "shown": [r0["temp"], r0.get("feels")], "ahead": ahead, "ahead_model": raw,
                              "station": [obs.get("time"), obs.get("temp"), obs.get("wind"), obs.get("rh")]}
         try:
             j = requests.get("https://v2013.02ws.co.il/02wsjson.txt", timeout=20,
@@ -1133,11 +1164,11 @@ class Bot:
         for key, _lbl in places:
             name = "index.html" if key == "home" else f"place-{key}.html"
             self._safe("page " + key, page.build, os.path.join(SITE, name), self.an, self.fc,
-                       self.state.get("ai_meta"), self.radar, now, self.status, outlook_days=self.outlook,
+                       self.state.get("ai_meta"), self.radar, now, self.status, outlook_days=self.outlook_fx,
                        ims=self.ims, bot_user=self.state.get("tg_user"), verify_data=self.verify,
                        key=key, places=places, rb_state=self.state.get("rainbow"))
             self._safe("feed " + key, feed.build, os.path.join(SITE, "api", f"{key}.json"), self.an, self.fc,
-                       now, key=key, outlook_days=self.outlook)
+                       now, key=key, outlook_days=self.outlook_fx)
 
     # ---- loop ----
     def _safe(self, name, fn, *a, **kw):
@@ -1164,8 +1195,7 @@ class Bot:
         print(f"tick {now:%H:%M}: memory {_rss_mb()} MB")
         new_models = self._safe("models", self.step_models, now)
         self._safe("outlook", self.step_outlook)
-        if self.models is not None:
-            self.models["outlook"] = self.outlook
+        self._safe("tempfix", self.attach_extras, now)
         new_radar = self._safe("radar", self.step_radar)
         self._safe("users", self.sync_users)
         self._safe("ims", self.step_ims, now)
@@ -1188,6 +1218,7 @@ class Bot:
         if new_models and self.an:
             self._safe("log_fc", self.log_fc, now)
         self._safe("log_temp", self.log_temp, now)
+        self._safe("log_tmodel", self.log_tmodel, now)
         self._safe("health", self.step_health, now)
         reason = "forced" if self.state.pop("force_ai", False) else self._safe("want_ai", self.want_ai, now)
         if reason:

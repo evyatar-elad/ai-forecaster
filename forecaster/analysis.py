@@ -4,7 +4,7 @@ layer interprets this and writes the human forecast on top."""
 import statistics
 from datetime import datetime, timedelta
 
-from . import config
+from . import config, tempfix
 
 
 def rain_class(rate):
@@ -92,7 +92,8 @@ def fix_with_station(ol, obs, now, max_age_min=75):
         w = max(0.0, 1 - h / FIX_HOURS) if h > 0 else 1.0
         if w <= 0 or row.get("temp") is None:
             continue
-        row["temp_model"], row["feels_model"] = row["temp"], row.get("feels")
+        row.setdefault("temp_model", row["temp"])       # tempfix.apply may have set them already
+        row.setdefault("feels_model", row.get("feels"))
         if row.get("feels_at") is not None:             # the clothing scale moves with the temperature fix
             row["feels_at"] = round(row["feels_at"] + d_t * w, 1)
         row["temp"] = round(row["temp"] + d_t * w, 1)
@@ -306,6 +307,9 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
     for k, (name, *_rest) in config.LOCATIONS.items():
         ol = hourly_outlook(models_data["hours"][k], now) if models_data and k in models_data["hours"] else []
         obs = ((ims_data or {}).get("obs") or {}).get(k)
+        learned = ((models_data or {}).get("_tfix") or {}).get(tempfix.key_of(k)) or []
+        if learned:
+            tempfix.apply(ol, learned, now)     # every hour ahead; the station then sets "now"
         fix = fix_with_station(ol, obs, now)
         outlooks[k] = ol
         if radar_data:
@@ -329,6 +333,7 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
         if models_data:
             key = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:00")
             yest = next((r["temp"] for r in models_data["hours"].get(k, []) if r["t"] == key), None)
+        yest = tempfix.yesterday(learned, now) or yest      # "now" is a station value: compare like with like
         res["locations"][k] = {"name": name, "region": _rest[2], "radar": rn, "obs": obs, "yesterday": yest,
                                "outlook": ol[:48], "advice": advice(ol, rn), "fix": fix}
     res["_radar_loc"] = radar_data["locations"] if radar_data else {}
