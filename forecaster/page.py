@@ -198,13 +198,16 @@ def now_bars(loc_radar, rad):
         h = 8 + R.ORDER.index(k) * 18 if k != "none" else 3
         col = RAIN_COLOR[k] if k != "none" else "var(--line)"
         tip = f"{_local(f['t']):%H:%M}: {R.RAIN[k][0]}" + (f" - {R.RAIN[k][2]}" if k != "none" else "")
-        cells.append(f'<div style="height:{h}px;background:{col}"{tipattr(tip)}></div>')
+        may = f.get("filled") and k != "none" and f is not steps[0]      # passes next to the place, may miss it
+        if may:
+            tip = "ייתכן " + tip.split(": ", 1)[1] + f" סביב {_local(f['t']):%H:%M}, עובר ממש ליד"
+        cells.append(f'<div style="height:{h}px;background:{col}{";opacity:.4" if may else ""}"{tipattr(tip)}></div>')
     guides = "".join(f'<div class="guide" style="bottom:{8 + R.ORDER.index(k) * 18}px"><span>{R.RAIN[k][0]}</span></div>'
                      for k in ("light", "moderate", "heavy"))
     n = len(steps)
     marks = [0, n // 4, n // 2, 3 * n // 4, n - 1]
     labels = "".join(f'<span>{"עכשיו" if i == 0 else format(_local(steps[i]["t"]), "%H:%M")}</span>' for i in marks)
-    return (f'<div class="dayh">📡 השעתיים הקרובות לפי המכ"ם</div>'
+    return (f'<div class="dayh">📡 השעתיים הקרובות לפי המכ"ם{" (שקוף = עובר ממש ליד, לא בטוח שיגיע)" if any(f.get("filled") and (f["rate"] or 0) >= 0.2 for f in steps[1:]) else ""}</div>'
             f'<div class="barsw"><div class="bars">{"".join(cells)}</div>{guides}</div>'
             f'<div class="bx">{labels}</div>')
 
@@ -306,7 +309,7 @@ def hour_cards(hours, now, until):
             src = '<span class="src">📡</span>'
         else:
             lab, src = f"{h['t']:%H}:00", '<span class="src">🤖</span>'
-        txt = T.seg_text({"show": k, "on_off": h["on_off"], "chance": h["chance"]})
+        txt = T.seg_text({"show": k, "on_off": h["on_off"], "chance": h["chance"], "maybe": h.get("maybe")})
         cp = chance_pill(h["chance"], k) if (k != "none" and h["chance"] is not None) else ""
         temp = f"{h['temp']:.0f}°" if h.get("temp") is not None else ""
         feels = (f'<small>מרגיש {h["feels"]:.0f}°</small>' if h.get("feels") is not None

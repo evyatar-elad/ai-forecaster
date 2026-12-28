@@ -193,7 +193,12 @@ def radar_now(loc_radar, outlook=None, obs=None):
                 stop = pts[i][0]
                 break
     wet = [r for t, r, _n in pts[i0:] if not stop or t < stop] if (raining or start) else []
-    peak = max([now_rate if raining else 0] + wet) if (raining or start) else 0.0
+    # 28/12: steps that rain only within 3 km (run.fill_near) are a "may", and don't set the strength
+    # of rain seen at the point itself
+    sure = [f["rate"] for f in fut[i0:] if (f["rate"] or 0) >= 0.2 and not f.get("filled")
+            and (not stop or f["t"] < stop)] if (raining or start) else []
+    maybe = bool(start) and not raining and not sure
+    peak = max([now_rate if raining else 0] + (sure or ([] if raining else wet))) if (raining or start) else 0.0
     stop_model = None
     horizon = fut[-1]["t"] if fut else 0
     if (raining or start) and not stop and outlook:
@@ -208,7 +213,7 @@ def radar_now(loc_radar, outlook=None, obs=None):
             "max15": loc_radar.get("max15") or 0, "frame_age": round(frame_age), "now_t": series[cur]["t"],
             "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
             "stop_model": stop_model, "horizon": horizon,
-            "peak": round(peak, 1), "nearest_km": loc_radar.get("nearest_km"),
+            "peak": round(peak, 1), "maybe": maybe, "nearest_km": loc_radar.get("nearest_km"),
             "approach": loc_radar.get("approach"), "doubt": loc_radar.get("doubt")}
 
 

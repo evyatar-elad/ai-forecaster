@@ -29,7 +29,8 @@ def build(path, an, fc, now, key="home", outlook_days=None):
             "start": h["t"].isoformat(timespec="minutes"),
             "end": h["end"].isoformat(timespec="minutes"),
             "source": "radar" if h["src"] == "radar" else "forecast",
-            "rain": h["show"], "rain_he": RAIN_WORDS.get(h["show"], "יבש"),
+            "rain": h["show"], "rain_he": ("ייתכן " if h.get("maybe") else "") + RAIN_WORDS.get(h["show"], "יבש"),
+            "maybe": bool(h.get("maybe")),     # rain passing within 3 km: it may miss the place
             "chance": h["chance"],             # % (None on radar rows: the radar sees it)
             "temp": h.get("temp"), "feels": h.get("feels"),
             "cloud": h.get("cloud"), "gust_kmh": h.get("gust"),

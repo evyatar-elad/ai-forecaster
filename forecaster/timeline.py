@@ -16,34 +16,50 @@ def _hour_key(t):
 
 def _radar_segments(rad_steps, now, until):
     """10-minute radar steps -> wet/dry segments. A dry gap shorter than 20 min
-    inside rain is part of the rain ("with breaks"); strength = strongest step."""
-    pts = [(max(ts, now.timestamp()), r, nr) for ts, r, nr in rad_steps if ts < until.timestamp()]
+    inside rain is part of the rain ("with breaks"); strength = strongest step.
+    28/12: a step marked "filled" (run.fill_near: the rain passes within 3 km, not at the point) is
+    only a "may": a stretch made of such steps alone is maybe=True, and a filled step never raises the
+    strength of rain seen at the point itself - it is named in "up" (may also be heavier)."""
+    pts = [(max(ts, now.timestamp()), r, nr, bool(fl)) for ts, r, nr, fl in rad_steps if ts < until.timestamp()]
     runs = []
-    for i, (ts, r, nr) in enumerate(pts):
+    for i, (ts, r, nr, fl) in enumerate(pts):
         nxt = pts[i + 1][0] if i + 1 < len(pts) else until.timestamp()
         # a break only when the 3 km around is dry too: in widespread light rain the
         # extrapolated field dips under the threshold at the point and fakes a break.
         # But rain only around (not yet here) never STARTS a wet stretch: "it rains now"
         # must mean at the point (the headline has "rain very close" for that case).
         wet = r >= 0.2 or (nr >= 0.5 and bool(runs) and runs[-1]["wet"])
+        direct = wet and r >= 0.2 and not fl
         if wet:
             r = max(r, 0.2)
+        mf = r if fl and wet else 0
+        r = 0.2 if fl and wet else r
         if runs and runs[-1]["wet"] == wet:
             runs[-1]["b"] = nxt
             runs[-1]["max"] = max(runs[-1]["max"], r)
+            runs[-1]["maxf"] = max(runs[-1]["maxf"], mf)
+            runs[-1]["sure"] = runs[-1]["sure"] or direct
         else:
-            runs.append({"a": ts, "b": nxt, "wet": wet, "max": r, "gaps": False})
+            runs.append({"a": ts, "b": nxt, "wet": wet, "max": r, "maxf": mf, "sure": direct, "gaps": False})
     merged = []
     for i, ru in enumerate(runs):
         short_gap = (not ru["wet"] and 0 < i < len(runs) - 1 and ru["b"] - ru["a"] < 20 * 60)
         if merged and (short_gap or (ru["wet"] and merged[-1]["wet"])):
             merged[-1]["b"] = ru["b"]
             merged[-1]["max"] = max(merged[-1]["max"], ru["max"])
+            merged[-1]["maxf"] = max(merged[-1]["maxf"], ru["maxf"])
+            merged[-1]["sure"] = merged[-1]["sure"] or ru["sure"]
             merged[-1]["gaps"] = merged[-1]["gaps"] or short_gap
         else:
             merged.append(dict(ru))
-    return [{"t": datetime.fromtimestamp(m["a"], now.tzinfo), "end": datetime.fromtimestamp(m["b"], now.tzinfo),
-             "rain": R.rate_key(m["max"]) if m["wet"] else "none", "on_off": m["gaps"]} for m in merged]
+    out = []
+    for m in merged:
+        k, kf = R.rate_key(m["max"]) if m["wet"] else "none", R.rate_key(m["maxf"])
+        maybe = m["wet"] and not m["sure"] and m["maxf"] >= 0.2
+        out.append({"t": datetime.fromtimestamp(m["a"], now.tzinfo), "end": datetime.fromtimestamp(m["b"], now.tzinfo),
+                    "rain": kf if maybe else k, "on_off": m["gaps"], "maybe": maybe,
+                    "up": kf if m["sure"] and R.ORDER.index(kf) > max(R.ORDER.index(k), 1) else None})
+    return out
 
 
 def build(an, fc, now, loc="home", region="dan", n=48):
@@ -61,9 +77,11 @@ def build(an, fc, now, loc="home", region="dan", n=48):
     rl = (an.get("_radar_loc") or {}).get(loc)
     if radar and rl:
         series = [rl["past"][-1]] + list(rl["future"])
-        steps = [(f["t"], f["rate"] or 0, f.get("near") or 0) for f in series if f["t"] >= radar.get("now_t", 0)]
+        steps = [(f["t"], f["rate"] or 0, f.get("near") or 0, bool(f.get("filled")) and (f["rate"] or 0) >= 0.2)
+                 for f in series if f["t"] >= radar.get("now_t", 0)]
+        steps[0] = steps[0][:3] + (False,)      # "now" keeps its own words ("probably", summary)
         if radar.get("raining") and steps[0][1] < 0.2:      # the rain gauge says it rains
-            steps[0] = (steps[0][0], max(radar["rate"], 0.2), steps[0][2])
+            steps[0] = (steps[0][0], max(radar["rate"], 0.2), steps[0][2], False)
         horizon = datetime.fromtimestamp(radar["horizon"] + 600, now.tzinfo)
         first_hour = (horizon - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
         # what the forecast says for the radar range (rain forming in place, which radar can't see):
@@ -78,7 +96,9 @@ def build(an, fc, now, loc="home", region="dan", n=48):
         for sg in _radar_segments(steps, now, first_hour):
             mo = outlook.get(sg["t"].strftime("%Y-%m-%dT%H"))
             rows.append({"t": sg["t"], "end": sg["end"], "src": "radar", "rain": sg["rain"], "show": sg["rain"],
-                         "on_off": sg["on_off"], "chance": None, "note": "", "pre": pre,
+                         "on_off": sg["on_off"], "chance": None, "pre": pre, "maybe": sg["maybe"], "up": sg["up"],
+                         "note": ("עובר ממש ליד, לא בטוח שיגיע" if sg["maybe"]
+                                  else f"ייתכן גם {R.RAIN[sg['up']][0]}, שעובר ממש ליד" if sg["up"] else ""),
                          "temp": mo and mo["temp"], "feels": mo and mo["feels"], "gust": mo and mo["gust"],
                          "cloud": mo and mo["cloud"]})
         # a dry radar stretch just before rain: say the rain may come early (same rule as the headline)
@@ -133,7 +153,7 @@ def segments(hours, day=None, now=None, sky=False):
         if day is not None and (h["t"].date() - now.date()).days != day:
             continue
         key = (h["show"], h["on_off"] if h["show"] != "none" else False,
-               h["src"] == "radar" and h["show"] != "none",
+               h["src"] == "radar" and h["show"] != "none", bool(h.get("maybe")),
                sky_of(h) if sky and h["show"] == "none" else None)
         if out and out[-1]["key"] == key and out[-1]["end"] == h["t"]:
             s = out[-1]
@@ -147,7 +167,7 @@ def segments(hours, day=None, now=None, sky=False):
                 s["notes"].append(h["note"])
             s["clouds"].append((h["t"], h.get("cloud")))
         else:
-            out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2], "sky": key[3],
+            out.append({"key": key, "show": h["show"], "on_off": key[1], "radar": key[2], "maybe": key[3], "sky": key[4],
                         "start": h["t"], "end": h["end"],
                         "chance": h["chance"], "notes": [h["note"]] if h["note"] else [],
                         "tmin": h.get("temp"), "tmax": h.get("temp"), "clouds": [(h["t"], h.get("cloud"))]})
@@ -175,7 +195,7 @@ def ride_windows(hours, day, now, first=6, last=23):
 def seg_text(s):
     if s["show"] == "none":
         return "יבש" if s["chance"] is None or s["chance"] < 15 else "כנראה יבש"
-    return R.rain_phrase(s["show"], s["on_off"])
+    return ("ייתכן " if s.get("maybe") else "") + R.rain_phrase(s["show"], s["on_off"])
 
 
 def chance_text(chance):
@@ -281,6 +301,8 @@ def _now_core(rad, now):
             tail = f", כנראה עד {model_end(rad['stop_model'], now)}"
         else:
             tail = ""
+        if rad.get("maybe"):
+            return f"{w} צפוי לעבור ממש ליד סביב {_local(rad['start']):%H:%M}, וייתכן שיגיע גם לכאן"
         return f"{w} צפוי להתחיל {when}{tail}"
     w = on_the_way(rad, now)
     base = f"בלי גשם עד {hz:%H:%M}" if hz else "בלי גשם בשעתיים הקרובות"
@@ -483,7 +505,7 @@ def summary(hours, rad, now, days=None):
             out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): בלי גשם. {area_text(rad, now)}"
         else:
             parts = [f"{'עכשיו' if h['t'] <= now else format(h['t'], '%H:%M')}-{h['end']:%H:%M} "
-                     f"{R.rain_phrase(h['show'], h['on_off'])}" for h in wet_r[:3]]
+                     f"{seg_text(h)}{' (עובר ממש ליד)' if h.get('maybe') else ''}" for h in wet_r[:3]]
             out["radar"] = f"📡 מכ\"ם (עד {hz:%H:%M}): " + ", ".join(parts)
         pre = max((h.get("pre") or 0 for h in radar_rows), default=0)
         if not wet_r and pre >= 40:
@@ -542,6 +564,8 @@ def summary(hours, rad, now, days=None):
             w = R.RAIN[wet["show"]][0]
             when = start_when(wet["t"], now, rad)
             out["head"] = f"{w} מתחיל {when}"
+            if wet.get("maybe"):
+                out["head"] = f"{w} צפוי לעבור ממש לידך סביב {wet['t']:%H:%M}, וייתכן שיגיע גם אליך"
             out["exp"] = int(wet["t"].timestamp())
         else:
             out["head"] = f"בלי גשם עד ~{_when(wet['t'], now)}"

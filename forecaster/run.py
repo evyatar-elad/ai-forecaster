@@ -355,6 +355,10 @@ class Bot:
             rec["held"] = held
         if held_ap:
             rec["held_ap"] = held_ap
+        # the whole forecast above the two main places, step by step: [rate, within 3 km, 1 = only next to it]
+        rec["next"] = {k: [[f["rate"], f["near"], int(bool(f.get("filled") and (f["rate"] or 0) >= 0.2))]
+                           for f in self.radar["locations"][k]["future"]]
+                       for k in ("home", "katamon") if k in self.radar["locations"]}
         hp = self.radar["locations"].get("home", {}).get("past", [{}])[-1]
         if "ims_rate" in hp:                          # IMS alone above the home (blind-strip count)
             rec["ims_home"] = [hp["ims_rate"], hp.get("ims_near")]
@@ -1225,6 +1229,7 @@ class Bot:
             alerts = ([] if self.trip_today(now) else      # abroad: no Tel Aviv rain alerts
                       self._safe("alerts", messages.check_alerts, self.radar, self.an, self.state, now) or [])
             for text, sound in alerts:
+                append_log("alerts", {"t": int(time.time()), "text": text.split("\n")[0]}, now)     # the owner's only
                 telegram.send(self.state, text + f'\n<a href="{messages.PAGE}">מכ"ם ותחזית</a>',
                               silent=not sound)
             for cid, u in self.users.items():

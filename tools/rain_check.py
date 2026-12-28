@@ -115,3 +115,34 @@ for k in ("home", "katamon"):
             b.append(x["ahead_model"][h] - temp[(k, t)])
         if a:
             print(f"  {k} +{h}h n{len(a)}: {S.mean(map(abs, a)):.1f} ({S.mean(a):+.1f}) | {S.mean(map(abs, b)):.1f} ({S.mean(b):+.1f})")
+
+print("\n5. the forecast above the place, 10-60 minutes ahead: did rain come (point radar or gauge, +-20 min)?")
+for k, gk in (("home", "home"), ("katamon", "givat_shaul")):
+    truth = {}                              # rain at the point as radar saw it (fill_near = exactly half of "near": skipped)
+    for r in W:
+        v = r.get(k)
+        if v and (v[0] or 0) >= WET_R and abs((v[0] or 0) - (v[1] or 0) / 2) > 0.02:
+            truth[r["t"]] = v[0]
+    res = {}
+    for r in W:
+        nx = (r.get("next") or {}).get(k)
+        if not nx:
+            continue
+        for lo, hi, nm in ((1.0, 8.0, "light-moderate"), (8.0, 1e9, "heavy")):
+            i = next((i for i, x in enumerate(nx[:6]) if lo <= (x[0] or 0) < hi), None)
+            if i is None:
+                continue
+            t = r["t"] + 600 * (i + 1)
+            pr = max([v for x, v in truth.items() if abs(x - t) <= 1200] + [0])
+            gm = max([mm.get((gk, x), 0) * 6 for x in range(int(t - 1200) // 600 * 600, int(t) + 1801, 600)])
+            q = res.setdefault((nm, "next to it only" if nx[i][2] else "over the place"), [0, 0, 0])
+            q[0] += 1
+            q[1] += max(pr, gm) >= WET_R
+            q[2] += max(pr, gm) >= 4
+    for a in sorted(res):
+        n, any_, strong = res[a]
+        print(f"  {k} {a[0]:15} {a[1]:16} {n:4} forecasts, some rain {100 * any_ / n:.0f}%, 4+ mm/h {100 * strong / n:.0f}%")
+print("\n6. alerts sent to the owner")
+for r in rows("alerts"):
+    if t0 <= r["t"] < t1:
+        print("  ", hm(r["t"]), r["text"])
