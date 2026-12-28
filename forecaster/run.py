@@ -239,7 +239,11 @@ class Bot:
             self.outlook = None
         if self.outlook and "jlm" in self.outlook and time.time() - self.state.get("outlook_t", 0) < 3 * 3600:
             return
+        if time.time() < self.state.get("outlook_backoff", 0):      # 28/12: 20 refused requests in 100 minutes
+            return
+        self.state["outlook_backoff"] = int(time.time()) + 30 * 60   # stays only when the next line fails
         self.outlook = models.fetch_outlooks(self.s)
+        self.state.pop("outlook_backoff", None)
         self.state["outlook_t"] = int(time.time())
         save(os.path.join(DATA, "outlook.json"), self.outlook)
 

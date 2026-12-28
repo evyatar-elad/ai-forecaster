@@ -122,6 +122,22 @@ def fetch_frames(grid: Grid, session=None):
 MAX_KMH = 130          # faster than any rain here: a motion vector above it is an artefact
 
 
+RAINY_KM, RAINY_KM2 = 40, 100
+
+
+def rain_around(rates, box, blob, km_per_px):
+    """28/12: is it really raining around this blob? Ground echoes were only ever a problem on quiet
+    nights; on a day of showers, cells that follow each other over the same spot looked "standing",
+    and the forecast froze them there for two hours. Real rain = RAINY_KM2 of other wet area within
+    RAINY_KM in at least 3 of the last 4 frames (one broken frame proves nothing)."""
+    from scipy import ndimage
+    pad = int(round(RAINY_KM / km_per_px))
+    win = tuple(slice(max(0, x.start - pad), x.stop + pad) for x in box)
+    other = ~ndimage.binary_dilation(blob[win], iterations=max(1, int(round(3 / km_per_px))))
+    n = sum(((r[win] > 0.2) & other).sum() * km_per_px ** 2 >= RAINY_KM2 for r in rates[-4:])
+    return n >= 3
+
+
 def split_standing(rates, km_per_px):
     """22/12: which small blobs of the newest frame did not move? Compare a blob (under STATIC_KM2)
     with the rain within 4 km of it in each of the 3 frames before. Standing = present in at least 2
@@ -149,7 +165,7 @@ def split_standing(rates, km_per_px):
             if prev.sum() >= 3:
                 both = (ndimage.binary_dilation(prev, iterations=1) & me).sum()
                 cover.append(both / min(me.sum(), prev.sum()))
-        if len(cover) >= 2 and cover[0] >= 0.5:
+        if len(cover) >= 2 and cover[0] >= 0.5 and not rain_around(rates, sl, lab == i, km_per_px):
             mask[win] |= me
     return mask
 
@@ -280,6 +296,8 @@ def drop_static(grid, rates, frames=6, min_wet=5):
         return rates
     size_km2 = ndimage.sum(np.ones_like(lab), lab, index=np.arange(1, n + 1)) * grid.km_per_px ** 2
     small = np.flatnonzero(size_km2 < STATIC_KM2) + 1
+    box = ndimage.find_objects(lab)
+    small = [i for i in small if not rain_around(rates, box[i - 1], lab == i, grid.km_per_px)]
     if not len(small):
         return rates
     mask = ndimage.binary_dilation(np.isin(lab, small), iterations=2)

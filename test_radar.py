@@ -44,6 +44,11 @@ rs[3] = blob(20, 330, 25)
 r, mx, loc = series(rs)
 assert mx < 0.05 and loc["approach"] is None, (mx, loc["approach"])
 assert r["_rates"][3].max() == 0 and r["_rates"][-1].max() > 1 and r["_fc"][5].max() > 1
+# 28/12: showers one after the other over the same spot, on a rainy day: not a standing echo
+train = [blob(120, 120 + (3 if i % 2 else -3), 8, 20) + blob(160 + 2 * i, 170 + 2 * i, 25) for i in range(9)]
+r, _, loc = series(train)
+assert not radar.split_standing(train, 0.5).any() and r["_rates"][-1][120, 120] > 1
+assert radar.split_standing([blob(120, 120, 8, 20)] * 9, 0.5).any()      # the same alone: an echo
 # rain that is brand new in the newest frame is never dropped
 r, _, _ = series([Z] * 8 + [blob(120, 120, 15)])
 assert r["locations"]["home"]["past"][-1]["rate"] > 1
