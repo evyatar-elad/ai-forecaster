@@ -54,12 +54,31 @@ def _radar_segments(rad_steps, now, until):
             merged.append(dict(ru))
     out = []
     for m in merged:
-        k, kf = R.rate_key(m["max"]) if m["wet"] else "none", R.rate_key(m["maxf"])
-        maybe = m["wet"] and not m["sure"] and m["maxf"] >= 0.2
-        out.append({"t": datetime.fromtimestamp(m["a"], now.tzinfo), "end": datetime.fromtimestamp(m["b"], now.tzinfo),
-                    "rain": kf if maybe else k, "on_off": m["gaps"], "maybe": maybe,
-                    "up": kf if m["sure"] and R.ORDER.index(kf) > max(R.ORDER.index(k), 1) else None})
+        for a, b in _split_heavy(m, pts):
+            inn = [p for p in pts if a <= p[0] < b]
+            k = R.rate_key(max([m["max"]] if not inn else [max(r, 0.2) if not fl else 0.2 for _t, r, _n, fl in inn])) \
+                if m["wet"] else "none"
+            maxf = max([r for _t, r, _n, fl in inn if fl] + [0])
+            kf = R.rate_key(maxf)
+            sure = any(r >= 0.2 and not fl for _t, r, _n, fl in inn)
+            maybe = m["wet"] and not sure and maxf >= 0.2
+            out.append({"t": datetime.fromtimestamp(a, now.tzinfo), "end": datetime.fromtimestamp(b, now.tzinfo),
+                        "rain": kf if maybe else k, "on_off": m["gaps"], "maybe": maybe,
+                        "up": kf if sure and R.ORDER.index(kf) > max(R.ORDER.index(k), 1) else None})
     return out
+
+
+def _split_heavy(m, pts):
+    """28/12: one wet stretch took its strongest step for all of it ("heavy from 12:00" when 12:00 is
+    light and 12:40 heavy). 20+ minutes of weaker rain before / after the heavy part stand alone."""
+    hv = [i for i, p in enumerate(pts) if m["a"] <= p[0] < m["b"] and p[1] >= 8] if m["wet"] else []
+    if not hv:
+        return [(m["a"], m["b"])]
+    a = pts[hv[0]][0]
+    b = pts[hv[-1] + 1][0] if hv[-1] + 1 < len(pts) else m["b"]
+    a = a if a - m["a"] >= 20 * 60 else m["a"]
+    b = b if m["b"] - b >= 20 * 60 else m["b"]
+    return [(x, y) for x, y in ((m["a"], a), (a, b), (b, m["b"])) if y > x]
 
 
 def build(an, fc, now, loc="home", region="dan", n=48):
@@ -566,6 +585,9 @@ def summary(hours, rad, now, days=None):
             out["head"] = f"{w} מתחיל {when}"
             if wet.get("maybe"):
                 out["head"] = f"{w} צפוי לעבור ממש לידך סביב {wet['t']:%H:%M}, וייתכן שיגיע גם אליך"
+            hv = next((h for h in radar_rows if h["t"] > wet["t"] and h["show"] in ("heavy", "violent")), None)
+            if hv and wet["show"] not in ("heavy", "violent"):
+                out["head"] += f". {'ייתכן ש' if hv.get('maybe') else ''}{'יתחזק' if hv.get('maybe') else 'צפוי להתחזק'} סביב {hv['t']:%H:%M}"
             out["exp"] = int(wet["t"].timestamp())
         else:
             out["head"] = f"בלי גשם עד ~{_when(wet['t'], now)}"

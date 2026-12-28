@@ -229,9 +229,15 @@ def _starts(fut, lookahead_min, direct=False):
         r = f["rate"] or 0
         nxt = (fut[i + 1]["rate"] or 0) if i + 1 < len(fut) else 0
         if r >= 1.0 or (r >= 0.3 and nxt >= 0.3):
-            peak = max((g["rate"] or 0) for g in fut[i:i + 6])
+            # 28/12: strength only from steps inside the window. It used to look an hour past the
+            # first drops, so "violent rain around 11:25" was drizzle at 11:25 and heavy at 12:15
+            peak = max((g["rate"] or 0) for g in fut[i:lookahead_min // 10])
             return f["t"], peak
     return None, 0
+
+
+def _heavy_t(fut, lookahead_min=120):
+    return next((f["t"] for f in fut[: lookahead_min // 10] if (f["rate"] or 0) >= 8), None)
 
 
 def _follow_up(st, state, fut, now_ts, where):
@@ -255,8 +261,14 @@ def _follow_up(st, state, fut, now_ts, where):
     st["last_heavy"] = 0
     state["alert_count"] = max(0, state["alert_count"] - 1)
     t2, p2 = _starts(fut, 120)
+    ht = _heavy_t(fut)
+    if ht and op["heavy"]:                  # still coming, only later than we said
+        return (f"🔄 <b>עדכון:</b> הגשם החזק מתעכב: עכשיו הוא צפוי {where} סביב {_local(ht):%H:%M}, "
+                f"וזה עוד יכול להשתנות.")
     if t2:
         dt, _ = _starts(fut, 120, direct=True)
+        i = next(i for i, f in enumerate(fut) if f["t"] == t2)
+        p2 = max((f["rate"] or 0) for f in fut[i:i + 2])       # the strength at that time, not later
         nxt = f"{'' if dt else 'אולי '}{R.RAIN[R.rate_key(max(p2, 0.2))][0]} סביב {_local(t2):%H:%M}"
     else:
         st["last_start"] = 0
@@ -357,7 +369,14 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
             st["last_heavy"] = now_ts
         if not up:
             state["alert_count"] += 1
-        st["open"] = {"t": t0, "heavy": heavy, "maybe": maybe}
+        first = t0
+        if heavy:                           # the time we announce is the heavy rain's own time
+            t0 = _heavy_t([dict(f, rate=0) if f.get("filled") and not maybe else f for f in fut0]) or t0
+        before = f" · לפני כן גשם חלש יותר, מ-{_local(first):%H:%M}" if t0 - first >= 20 * 60 else ""
+        if heavy or not maybe:              # light rain that may pass nearby: not worth a correction
+            st["open"] = {"t": t0, "heavy": heavy, "maybe": maybe}
+        else:
+            st.pop("open", None)
         key = R.rate_key(max(peak if maybe or heavy else dpeak, 0.2))
         word, icon, expl = R.RAIN[key]
         mins = max(5, round((t0 - now_ts) / 300) * 5)
@@ -366,11 +385,11 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
                else (f", כנראה עד {T.model_end(r['stop_model'], now)}" if T.model_end(r.get("stop_model"), now) else ""))
         if maybe:
             out.append((f"{icon} <b>{word} צפוי לעבור ממש {TO_NEAR[names[reg]][1]} סביב {_local(t0):%H:%M}</b>\n"
-                        f"ייתכן שיגיע גם אליך · {expl}", True))
+                        f"ייתכן שיגיע גם אליך{before} · {expl}", True))
             continue
         ea, _ = T.start_range(t0, datetime.fromtimestamp(now_ts, config.TZ), r)
         soon = max(0, round((ea.timestamp() - now_ts) / 300) * 5)
         head = f"{word} {where} " + (f"כבר בדקות הקרובות" if soon < 8 else f"יכול להתחיל כבר בעוד כ-{soon} דק'")
         out.append((f"{icon} <b>{head}</b>\n"
-                    f"לכל המאוחר סביב {_local(t0):%H:%M}{end} · {expl}", True))
+                    f"לכל המאוחר סביב {_local(t0):%H:%M}{end}{before} · {expl}", True))
     return out

@@ -74,6 +74,16 @@ assert not go(st, 5, rain)[0] and "open" not in st["alerts_reg"]["dan"]
 _, h, sm, an = go({}, 0, mixed)                                     # light over the place, heavy next to it
 w = next(x for x in h if x["show"] != "none"); print(sm["radar"], "|", w["note"])
 assert w["show"] == "light" and not w["maybe"] and w["up"] == "heavy" and an["locations"]["home"]["radar"]["peak"] < 2
+late = FAR + [(1.1, 2.2, 1)] + [(0, 0, 0)] * 2 + [(14.0, 14.0, 0), (9.5, 19, 1), (36, 72, 1)] + [(0, 0, 0)] * 4
+a, h, sm, _ = go({}, 0, late); print(a[0][0])                       # the real 10:32 case
+assert "גשם עז" not in a[0][0] and "10:00" in a[0][0] and "לפני כן" in a[0][0]
+soft = FAR + [(1.2, 2, 0)] * 3 + [(0.6, 1, 0), (10, 20, 0), (9, 20, 0)] + [(0, 0, 0)] * 4
+_, h, sm, _ = go({}, 0, soft); print(sm["head"], "|", sm["radar"])
+assert [x["show"] for x in h[:3]] == ["none", "light", "heavy"] and "להתחזק סביב 10:10" in sm["head"]
+far = [(0, 0, 0)] * 5 + [(1.1, 2.2, 1)] + [(0, 0, 0)] * 3 + [(14.0, 20, 0)] * 2 + [(0, 0, 0)]
+a = go({}, 0, far)[0]; assert "חזק" not in a[0][0]                   # heavy 95 min away: alerted when within an hour
+st = {}
+go(st, 0, over); go(st, 5, far); a = go(st, 10, far)[0]; print(a[0][0]); assert "מתעכב" in a[0][0]
 st = {"quiet_until": time.time() + 10 ** 9}
 assert not go(st, 0, near)[0]
 print("alerts ok")
