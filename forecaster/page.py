@@ -674,7 +674,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
         vs = ("כמו אתמול בשעה הזו" if abs(d) < 2 else
               f"{abs(d)}° {'חם' if d > 0 else 'קר'} יותר מאתמול בשעה הזו")
     deg = f"{h0['temp']:.0f}°" if h0.get("temp") is not None else ""
-    if rad and radar_data:
+    if rad and radar_data and not rad.get("off"):
         series = [radar_data["locations"][key]["past"][-1]] + radar_data["locations"][key]["future"]
         radar_wet = rad["raining"] or any((f["rate"] or 0) >= 0.2 for f in series if f["t"] >= rad.get("now_t", 0))
         chart = now_bars(radar_data["locations"][key], rad) if radar_wet else next_rain_bars(hours, now)

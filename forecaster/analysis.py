@@ -153,6 +153,28 @@ def hold_unconfirmed(loc, outlook, now):
         loc["held_ap"], loc["approach"] = ap, None
 
 
+RADAR_MAX_AGE = 40      # minutes: an older picture says nothing about now or the next hours
+
+
+def radar_live(radar_data, now):
+    return bool(radar_data) and now.timestamp() - radar_data["time"] <= RADAR_MAX_AGE * 60
+
+
+def radar_off(obs, now):
+    """No radar, or only an old picture (28/12): same shape as radar_now, but it knows nothing except
+    what a rain gauge measured in the last minutes. off=True -> everything else is the forecast."""
+    rate = 0.0
+    try:
+        if (now - datetime.fromisoformat(obs["time"])).total_seconds() <= 25 * 60 and (obs.get("rain10") or 0) >= 0.1:
+            rate = obs["rain10"] * 6
+    except (TypeError, KeyError, ValueError):
+        pass
+    return {"off": True, "raining": rate > 0, "filled": False, "rate": round(rate, 1), "near": 0.0,
+            "gauge": (obs or {}).get("rain10"), "max15": 0, "frame_age": 999, "now_t": 0, "start": None,
+            "stop": None, "stop_early": None, "stop_model": None, "horizon": 0, "peak": round(rate, 1),
+            "maybe": False, "nearest_km": None, "approach": None, "doubt": None}
+
+
 def radar_now(loc_radar, outlook=None, obs=None):
     """Radar view of one point for the next 2 hours: raining now? when does rain
     start / stop, how strong. Conservative on "stops": the point AND everything
@@ -309,6 +331,8 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
     now = now or datetime.now(config.TZ)
     res = {"generated": int(now.timestamp()), "locations": {}, "regions": {}}
     outlooks = {}
+    if not radar_live(radar_data, now):
+        radar_data = None
     for k, (name, *_rest) in config.LOCATIONS.items():
         ol = hourly_outlook(models_data["hours"][k], now) if models_data and k in models_data["hours"] else []
         obs = ((ims_data or {}).get("obs") or {}).get(k)
@@ -319,7 +343,7 @@ def build(models_data, radar_data, now=None, ims_data=None, report=None, radar_f
         outlooks[k] = ol
         if radar_data:
             hold_unconfirmed(radar_data["locations"][k], ol, now)
-        rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else None
+        rn = radar_now(radar_data["locations"][k], ol, obs) if radar_data else radar_off(obs, now)
         if rn and radar_factor:
             rn["rate"] = round(rn["rate"] * radar_factor, 1)
             rn["peak"] = round(rn["peak"] * radar_factor, 1)
@@ -393,7 +417,7 @@ def ai_digest(an, models_data, radar_data, synoptic_text, short=False, ims_data=
                          f"{r['apparent_temperature_min']}/{r['apparent_temperature_max']} | {r['precipitation_sum']} | "
                          f"{r.get('p_wet')} | {r['wind_speed_10m_max']} | {r['wind_gusts_10m_max']} | {r.get('cloud_cover_mean')} | "
                          f"{round((r.get('sunshine_duration') or 0) / 3600, 1)} | {r['models_mm']}")
-    if radar_data:
+    if radar_live(radar_data, datetime.now(config.TZ)):
         m = radar_data["motion"]
         lines.append(f"\n## Radar now ({_local(radar_data['time']):%H:%M}): wet area {radar_data['area_wet_km2']} km2 "
                      f"in domain 31-34N/33-36E, max {radar_data['max_rate']} mm/h, echoes move from "

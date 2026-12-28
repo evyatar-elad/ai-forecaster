@@ -146,6 +146,12 @@ def build(an, fc, now, loc="home", region="dan", n=48):
         # a rain key with a small chance reads as "probably dry"
         row["show"] = "none" if (row["rain"] == "none" or (row["chance"] is not None and row["chance"] < 30)) else row["rain"]
         rows.append(row)
+    if radar and radar.get("off") and rows:         # no radar: a gauge or the user may still tell about now
+        rep = radar.get("report")
+        if radar["raining"]:
+            rows[0].update(rain=R.rate_key(radar["rate"]), show=R.rate_key(radar["rate"]), on_off=False, chance=100)
+        elif rep and rep["kind"] == "dry":
+            rows[0].update(rain="none", show="none", chance=0)
     return rows
 
 
@@ -286,8 +292,8 @@ def now_sentence(rad, now):
     """the headline sentence from the radar (next 2 hours)."""
     if not rad:
         return "אין כרגע נתוני מכ\"ם"
-    if rad.get("frame_age", 0) > 40:
-        return "המכ\"ם לא התעדכן כבר יותר מחצי שעה - אין מידע עדכני לשעתיים הקרובות"
+    if rad.get("off"):
+        return "אין כרגע מכ\"ם עדכני, אז אין מידע מדויק על השעתיים הקרובות"
     s = _now_core(rad, now)
     strong = rad.get("max15", 0) >= 8 and (rad["raining"] or rad["start"] or (rad.get("nearest_km") or 99) < 15)
     if strong:
@@ -501,6 +507,14 @@ def next_rain(hours, now, days=None):
     return ""
 
 
+NO_RADAR = "אין כרגע מכ\"ם. לפי התחזית: "
+
+
+def rad_sees(rad):
+    """without a live radar: does a rain gauge (or the user) say that it rains right now?"""
+    return bool(rad and rad.get("raining"))
+
+
 def summary(hours, rad, now, days=None):
     """The headline for central TA, from the whole timeline (radar first, then the
     forecaster), plus one line per source. -> {head, radar, fc, exp}"""
@@ -509,15 +523,15 @@ def summary(hours, rad, now, days=None):
         out["head"] = now_sentence(rad, now)
         return out
     hz = radar_until(rad, now) if rad else None
-    stale = rad and rad.get("frame_age", 0) > 40
+    stale = not rad or rad.get("off")       # no radar, or an old picture: only the forecast speaks
     radar_rows = [h for h in hours if h["src"] == "radar"]
     fc_rows = [h for h in hours if h["src"] != "radar"]
     wet_now = hours[0]["show"] != "none"
     strong = rad and rad.get("max15", 0) >= 8 and (rad.get("nearest_km") or 99) < 15
 
     # --- radar line ---
-    if stale or not rad:
-        out["radar"] = "📡 המכ\"ם לא התעדכן כבר יותר מחצי שעה"
+    if stale:
+        out["radar"] = "📡 בלי מכ\"ם אי אפשר לדעת בדיוק מתי יתחיל או ייפסק גשם. בודקים שוב כל כמה דקות"
     else:
         wet_r = [h for h in radar_rows if h["show"] != "none"]
         if not wet_r:
@@ -544,6 +558,10 @@ def summary(hours, rad, now, days=None):
     if near_rain:
         out["head"] = "יש גשם ממש קרוב (עד 3 ק\"מ) - ייתכן שיורד גם אצלך"
         out["near"] = True
+    elif wet_now and stale and not rad_sees(rad):
+        # 28/12: nobody saw this rain - never "it rains now" from a forecast alone
+        h0 = hours[0]
+        out["head"] = f"{NO_RADAR}{R.rain_phrase(h0['show'], h0['on_off'])}, {chance_text(h0['chance'])}"
     elif wet_now:
         w = R.RAIN[hours[0]["show"]][0]
         if rad and rad.get("filled") and not rep:     # point dry, strong rain right next to it
@@ -596,10 +614,13 @@ def summary(hours, rad, now, days=None):
             out["head"] = f"כנראה בלי גשם, אבל גשם שבדרך יכול להגיע {way}"
         # 21/12: nothing about rain to say today -> describe the day, and only the next rain
         # rain somewhere around that is not coming our way is not news on a dry day
-        if ((wet is None or wet["t"] >= hz_end) and not way and not stale and not rep and not strong
+        dry_sure = not stale or max((h["chance"] or 0 for h in hours if h["t"] < hz_end), default=0) < 10
+        if ((wet is None or wet["t"] >= hz_end) and not way and dry_sure and not rep and not strong
                 and not out.get("pre")):
             out["head"] = sky_sentence(hours, now)
             out["quiet"] = True
+        elif stale and not rep:
+            out["head"] = NO_RADAR + out["head"]
     # forecast line: what the forecaster says after the radar part - also only today/tonight
     if fc_rows:
         hz_end, hz_txt = _horizon(now)

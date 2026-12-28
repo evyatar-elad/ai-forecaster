@@ -506,7 +506,7 @@ class Bot:
         if self.radar:
             maps.radar_png(rad_path, self.radar)
         digest = analysis.ai_digest(self.an, self.models, self.radar, self.syn_text, ims_data=self.ims, verify_data=self.verify)
-        fc, meta = ai.forecast(digest, [syn_path, rad_path], now.strftime("%A %d/%m/%Y %H:%M"),
+        fc, meta = ai.forecast(digest, [syn_path] + ([rad_path] if analysis.radar_live(self.radar, now) else []), now.strftime("%A %d/%m/%Y %H:%M"),
                                usage_path=os.path.join(DATA, "ai_usage.json"))
         st = self.state
         st["ai_t"] = int(time.time())

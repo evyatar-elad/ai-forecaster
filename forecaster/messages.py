@@ -305,6 +305,8 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
         for k in keys:
             loc = radar_data["locations"][k]
             rad = an["locations"][k].get("radar") or {}
+            if rad.get("off"):          # an old radar picture: nothing to announce and nothing to take back
+                return []
             if rad.get("raining"):
                 wet_now = True
                 really = really or not rad.get("filled")

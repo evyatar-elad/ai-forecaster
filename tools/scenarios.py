@@ -63,6 +63,12 @@ CASES = {
     "light_then_heavy": (day, dict(steps=[D, L, L, L, H, H], km=8), FC, False, "home"),
     "radar_stuck": (day, dict(steps=[H] * 3, age=55, km=3), FC, False, "home"),
     "no_radar": (day, None, FC, False, "home"),
+    "radar_stuck_dry": (day, dict(steps=[H] * 3, age=55, km=3), None, True, "home"),
+    "no_radar_gauge_wet": (day, None, FC, False, "home"),
+    "no_radar_rain_later": (day, None, FC, False, "home"),
+    "no_radar_night": (night, None, FC, False, "home"),
+    "jerusalem_no_radar": (day, None, FC, False, "katamon"),
+    "no_ai_no_radar": (day, None, None, False, "home"),
     "no_ai": (day, dict(steps=[D, L, L]), None, False, "home"),
     "midnight": (night, dict(cur=(1, 2), steps=[(1, 2, 0)] * 3, km=0), FC, False, "home"),
     "jerusalem": (day, dict(steps=[D, D, H, H], km=8), FC, False, "katamon"),
@@ -83,6 +89,10 @@ for name in sys.argv[2:] or CASES:
     now, rk, fc, dry, key = CASES[name]
     fc = copy.deepcopy(fc)
     Clock.cur = now
+    if name == "no_radar_rain_later":
+        for h in fc["hours"]:
+            if h["t"] < now.strftime("%Y-%m-%d 16"):
+                h.update(rain="none", chance=20)
     try:
         rd = radar(now, **rk) if rk is not None else None
         with mock.patch.object(analysis, "datetime", Clock), \
@@ -90,7 +100,10 @@ for name in sys.argv[2:] or CASES:
             m = dict(M)
             if dry:
                 m["outlook"] = {r: [dict(d, p_wet=0.0, precipitation_sum=0.0) for d in v] for r, v in OL.items()}
-            an = analysis.build(m, rd, now, {})
+            obs = {"obs": {key: {"time": (now - timedelta(minutes=12)).isoformat(), "rain10": 0.5}}} if "gauge_wet" in name else {}
+            an = analysis.build(m, rd, now, obs)
+            st = {"alert_regions": ["dan"]}
+            al = messages.check_alerts(rd, an, st, now, {"dan": [key]}) if rd else []
             f = os.path.join(OUT, name + ".html")
             page.build(f, an, fc, {}, rd, now, {}, outlook_days=m["outlook"], key=key)
             j = os.path.join(OUT, name + ".json")
@@ -119,7 +132,9 @@ for name in sys.argv[2:] or CASES:
     first = next((h for h in fd["hours"] if h["rain"] != "none"), None)
     if head.startswith("יורד עכשיו") and (not first or first is not fd["hours"][0]):
         bad.append(f"{name}: headline says it rains now, the hours don't")
-    if rk is None and head.startswith("יורד עכשיו"):
+    if rk and rk.get("age", 0) > 40 and al:
+        bad.append(f"{name}: an alert from an old radar picture: {al}")
+    if rk is None and "gauge_wet" not in name and head.startswith("יורד עכשיו"):
         bad.append(f"{name}: no radar at all, yet the headline states that it rains now (forecast only)")
     if rk and rk.get("age", 0) > 40 and head.startswith("בלי גשם"):
         ch = [h.get("chance") or 0 for h in (fc or {}).get("hours", []) if h["t"][:13] == now.strftime("%Y-%m-%d %H")]
