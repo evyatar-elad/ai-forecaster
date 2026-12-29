@@ -444,20 +444,41 @@ def foot_items(w):
     return items
 
 
+COATS = ["warm_coat", "raincoat", "coat"]      # one a day: nobody takes two
+
+
 def wear_split(outlook, day, now, whole, keep_whole=False):
-    """-> [(label or "", [(icon, text)])]: the parts when they differ (layers from the rules);
-    one part -> its layers, or the whole-day set as it was when keep_whole (the forecaster's own
-    clothes for today). Shoes and umbrella once, for the whole day, at the end (from `whole`)."""
-    parts = wear_parts(outlook, day, now)
-    if len(parts) > 1:
-        rows = [(lab, layer_items(w)) for lab, w in parts]
-        foot = foot_items(whole)
-        if foot:
-            rows.append(("", foot))
-        return rows
-    if parts and not keep_whole:
-        return [("", layer_items(parts[0][1]) + foot_items(whole))]
-    return [("", wear_items(whole))]
+    """-> [(label or "", [(icon, text)])]. 30/12: every item is written once: what fits the whole day
+    (with shoes and umbrella, from `whole`), then only what to ADD in some part of it ("להוסיף בערב").
+    One coat for the day: the winter coat before the raincoat before the plain one.
+    The day dresses the same -> one row without a label: its layers, or the whole-day set as it was
+    when keep_whole (the forecaster's own clothes for today)."""
+    parts = [(lab.split(" ו"), dict(w, layers=list(w["layers"]))) for lab, w in wear_parts(outlook, day, now)]
+    if not parts:
+        return [("", wear_items(whole))]
+    if len(parts) == 1:
+        return [("", wear_items(whole) if keep_whole else layer_items(parts[0][1]) + foot_items(whole))]
+    best = next((c for c in COATS if any(c in w["layers"] for _l, w in parts)), None)
+    where = {}                                   # item -> the parts of the day that need it
+    for labs, w in parts:
+        w["layers"] = [best if x in COATS else x for x in w["layers"]]
+        for it in layer_items(w):
+            where.setdefault(it, set()).update(labs)
+    order = [lab for lab, _a, _b in PARTS]
+    every = {lab for labs, _w in parts for lab in labs}
+    pos = [WEAR[x] for x in ("thermal_top", "thermal_bottom", "tshirt", "sweatshirt", "coat", "raincoat", "warm_coat")]
+    items = sorted(where, key=lambda it: pos.index(it) if it in pos else len(pos))     # stable: scarf, gloves last
+    base = [it for it in items if where[it] == every] + foot_items(whole)
+    adds = {}
+    for it in items:
+        if where[it] != every:
+            adds.setdefault(tuple(x for x in order if x in where[it]), []).append(it)
+    if not adds:
+        return [("", wear_items(whole) if keep_whole else base)]
+    rows = [("כל היום", base)]
+    for labs in sorted(adds, key=lambda k: (order.index(k[0]), -len(k))):
+        rows.append(("להוסיף " + " ו".join(labs), adds[labs]))
+    return rows
 
 
 def wear_items(w):

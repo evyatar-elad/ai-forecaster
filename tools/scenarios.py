@@ -56,6 +56,7 @@ night = NOW.replace(hour=23, minute=52)
 H, N, L = (14, 25, 0), (12, 24, 1), (1.2, 2, 0)
 # name -> (now, radar kwargs or None, forecast, dry models, place)
 CASES = {
+    "after_midnight": (day.replace(hour=0, minute=30), dict(cur=(12, 20), steps=[(12, 20, 0), (1.2, 2, 0)], km=0), FC, False, "home"),
     "dry_day": (day, {}, None, True, "home"),
     "rain_now": (day, dict(cur=(2, 4), steps=[(2, 4, 0)] * 4, km=0), FC, False, "home"),
     "heavy_soon": (day, dict(steps=[D, H, H, H], km=8), FC, False, "home"),
