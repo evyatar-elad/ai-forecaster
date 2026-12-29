@@ -106,7 +106,7 @@ def merge_radars(ims, rv, f_ims=1.0, f_rv=1.0):
         if not other:
             continue
         # 20/12: with the 1.5-degree scan merged in, IMS sees over the hills -> the wetter of the two
-        jlm = key in config.LOCATIONS and config.LOCATIONS[key][3] == "jlm" and not upper
+        jlm = key in config.LOCATIONS and config.LOCATIONS[key][3] == "jlm" and not (upper or loc.get("upper"))
         osteps = other["past"] + other["future"]
         for f in loc["past"] + loc["future"]:
             f["ims_rate"], f["ims_near"] = f["rate"], f["near"]
@@ -274,7 +274,8 @@ class Bot:
             return
         _n, lat, lon, _r, _e = config.LOCATIONS[key]
         path = os.path.join(tempfile.gettempdir(), f"makam-{key}.png")
-        maps.home_radar_png(path, self.radar, lat, lon)
+        pic = ims_radar.jlm_picture(self.radar) if _r == "jlm" else self.radar
+        maps.home_radar_png(path, pic, lat, lon)
         age = int((time.time() - self.radar["time"]) / 60)
         cap = (f"📡 המכ\"ם מעל הבית (העיגול האדום). מימין: התמונה האחרונה (לפני {age} דק'), "
                "ואז התחזית שלנו לעוד חצי שעה ולעוד שעה.\n"
@@ -349,6 +350,8 @@ class Bot:
         rec = {"t": self.radar["time"], "src": self.radar.get("src", "rv")}
         if self.radar.get("upper"):
             rec["upper"] = True                         # IMS frames include the 1.5-degree scan
+        elif "carried_min" in self.radar:
+            rec["carried"] = self.radar["carried_min"]  # Jerusalem continues the scan from so many minutes ago
         for k, loc in self.radar["locations"].items():
             p = loc["past"][-1]
             rec[k] = [p["rate"], p["near"]]

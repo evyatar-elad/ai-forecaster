@@ -337,11 +337,14 @@ def drop_glitches(grid, rates):
     return out
 
 
-def process(grid, times, rates, extra=None, src="rv"):
-    """shared by RainViewer and the IMS radar: frames (10 min apart, mm/h) -> motion,
+def process(grid, times, rates, extra=None, src="rv", tail=0):
+    """tail = nowcast steps beyond the normal 2 hours, kept apart ("ext", "_fcx": ims_radar.carry_upper).
+    shared by RainViewer and the IMS radar: frames (10 min apart, mm/h) -> motion,
     nowcast and what each place / rain gauge sees."""
     rates = drop_static(grid, drop_glitches(grid, rates))
-    uv, fc, still = nowcast(rates, km_per_px=grid.km_per_px)
+    uv, fcx, still = nowcast(rates, config.NOWCAST_STEPS + tail, km_per_px=grid.km_per_px)
+    fcx = fcx.astype(np.float32)
+    fc = fcx[:config.NOWCAST_STEPS]
     step_s = 600
     # motion: px per 10 min -> km/h, direction it comes FROM (meteorological)
     moving = np.where(still, 0.0, rates[-1])       # standing echoes are not "on the way" anywhere
@@ -359,11 +362,12 @@ def process(grid, times, rates, extra=None, src="rv"):
     locs = {}
     for key, (name, lat, lon, region, _) in config.LOCATIONS.items():
         past = point_series(grid, rates, lat, lon)
-        fut = point_series(grid, list(fc), lat, lon)
+        fut = point_series(grid, list(fcx), lat, lon)
+        steps = [{"t": times[-1] + (i + 1) * step_s, "rate": p[0], "near": p[1]} for i, p in enumerate(fut)]
         locs[key] = {
             "past": [{"t": t, "rate": p[0], "near": p[1]} for t, p in zip(times, past)],
-            "future": [{"t": times[-1] + (i + 1) * step_s, "rate": p[0], "near": p[1]}
-                       for i, p in enumerate(fut)],
+            "future": steps[:config.NOWCAST_STEPS],
+            **({"ext": steps[config.NOWCAST_STEPS:]} if tail else {}),
             "nearest_km": nearest_rain_km(grid, rates[-1], lat, lon),
             "approach": approach(grid, moving, lat, lon, u, v, times[-1]),
             # strongest rain within 15 km now: convective cells can grow, so be humble
@@ -385,5 +389,5 @@ def process(grid, times, rates, extra=None, src="rv"):
         "area_wet_km2": round(float(wet.sum() * grid.km_per_px ** 2)),
         "max_rate": round(float(rates[-1].max()), 1),
         "locations": locs,
-        "_rates": rates, "_fc": fc, "_grid": grid,   # in-memory only (not saved)
+        "_rates": rates, "_fc": fc, "_fcx": fcx, "_grid": grid,   # in-memory only (not saved)
     }

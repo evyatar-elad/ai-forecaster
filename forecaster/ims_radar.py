@@ -8,6 +8,7 @@ azimuthal equidistant around the radar. No colour decoding, no RainViewer delay.
 We take the last 2 hours at 10-minute spacing, so the rest of the radar code (motion,
 nowcast, points) works exactly as with RainViewer (radar.process).
 """
+import copy
 import math
 import os
 import re
@@ -17,7 +18,7 @@ from datetime import datetime, timezone
 import numpy as np
 import requests
 
-from . import radar
+from . import config, radar
 
 BASE = "https://data.israel-meteo-service.org"
 LIST = BASE + "/ims/IMS_RADAR_RAW/"
@@ -214,9 +215,59 @@ def add_upper(times, rates):
     return out, all(have[-4:])
 
 
+CARRY_STEPS = 4         # how many 10-minute steps an older high scan may stand in for a missing one
+_base = None            # the last run that had the high scan: raw Jerusalem values + its forecast fields
+
+
+def carry_upper(r):
+    """29/12: about one run in four has no fresh 1.5-degree scan (a ~12 MB file, published late).
+    Jerusalem then fell back to RainViewer, which shows nothing there any more: 2 of 33 wet gauge
+    readings seen, against 67 of 70 with the scan, and the page flipped wet/dry every few minutes.
+    Now such a run continues, for the Jerusalem places only, with what the last run that had the
+    scan forecast for these same moments (back-test 28-29/12: 32 of 33), up to 40 minutes old."""
+    global _base
+    jlm = [k for k in r["locations"] if k in config.LOCATIONS and config.LOCATIONS[k][3] == "jlm"]
+    if r.get("upper"):
+        _base = {"t": r["time"], "loc": {k: copy.deepcopy(r["locations"][k]) for k in jlm},
+                 "rates": r["_rates"][-1], "fcx": r["_fcx"]}
+        return
+    age = r["time"] - _base["t"] if _base else None
+    if age is None or not 0 <= age <= CARRY_STEPS * 600:
+        return
+    for k in jlm:
+        old = _base["loc"].get(k)
+        if not old:                              # a new home, added after that run
+            continue
+        steps = old["past"] + old["future"] + old["ext"]
+        loc = r["locations"][k]
+        for f in loc["past"] + loc["future"]:
+            o = min(steps, key=lambda x: abs(x["t"] - f["t"]))
+            if abs(o["t"] - f["t"]) <= 420:
+                f["rate"] = max(f["rate"] or 0, o["rate"] or 0)
+                f["near"] = max(f["near"] or 0, o["near"] or 0)
+        loc["max15"] = max(loc.get("max15") or 0, old.get("max15") or 0)
+        loc["nearest_km"], loc["approach"] = old["nearest_km"], old["approach"]
+        loc["upper"] = True                      # run.merge_radars: IMS counts here
+    r["carried_min"] = round(age / 60)
+    # the picture that goes with these numbers (/makam in Jerusalem)
+    n = round(age / 600)
+    fcx = _base["fcx"]
+    r["_jlm"] = {"base": _base["rates"] if n == 0 else fcx[n - 1], "fc": fcx[n:]}
+
+
+def jlm_picture(r):
+    """radar dict for a map around a Jerusalem home, with the carried high scan laid over it."""
+    c = r.get("_jlm")
+    if not c:
+        return r
+    return dict(r, _rates=[np.maximum(r["_rates"][-1], c["base"])],
+                _fc=[np.maximum(a, b) for a, b in zip(r["_fc"], c["fc"])])
+
+
 def run(session=None, extra=None):
     grid, times, rates = fetch()
     rates, upper = add_upper(times, rates)
-    r = radar.process(grid, times, rates, extra, src="ims")
-    r["upper"] = upper          # Jerusalem can use the IMS radar only when this is True
+    r = radar.process(grid, times, rates, extra, src="ims", tail=CARRY_STEPS)
+    r["upper"] = upper          # Jerusalem can use the IMS radar only when this is True ...
+    carry_upper(r)              # ... or when the last high scan still covers these moments
     return r

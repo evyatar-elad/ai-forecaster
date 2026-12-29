@@ -277,6 +277,44 @@ def _follow_up(st, state, fut, now_ts, where):
     return f"🔄 <b>עדכון:</b> כרגע המכ\"ם כבר לא רואה {what} בדרך {where}, אבל זה יכול להשתנות.\n{nxt}"
 
 
+MAX_ALERTS, MAX_HEAVY = 6, 8       # a day; light rain must not use up the place of a heavy-rain warning (29/12)
+
+
+def _stronger(st, state, rad, fut, now_ts, mode, where):
+    """29/12: once it rained nothing more was sent, so the heavy rain of 28/12 21:05 and 29/12 07:00,
+    seen 10-20 minutes ahead, came without a word. It rains lightly now and the radar sees heavy rain
+    within the hour -> one message (at most one heavy alert an hour), and one quiet correction if two
+    scans in a row no longer have it. -> (text, sound) or None"""
+    hv = next((f["t"] for f in fut[: config.ALERT_LOOKAHEAD_MIN // 10] if (f["rate"] or 0) >= 8), None)
+    up = rad.get("stronger")            # analysis.radar_now, also in the site's headline
+    op = st.get("open")
+    if op and op.get("up"):
+        if (rad.get("rate") or 0) >= 8 or now_ts > op["t"] + 20 * 60:      # it came, or its time is over
+            st.pop("open")
+        elif hv is not None:
+            op["clear"], op["t"] = 0, hv
+        else:
+            op["clear"] = op.get("clear", 0) + 1
+            if op["clear"] >= 2:
+                st.pop("open")
+                st["last_heavy"] = 0
+                state["alert_count"] = max(0, state["alert_count"] - 1)
+                return ("🔄 <b>עדכון:</b> המכ\"ם כבר לא רואה התחזקות של הגשם "
+                        f"{where} בשעה הקרובה, אבל זה יכול להשתנות.", False)
+        return None
+    if not up or now_ts - st["last_heavy"] <= 60 * 60 \
+            or (mode == "smart" and state["alert_count"] >= MAX_HEAVY):
+        return None
+    t, near = up["t"], up["maybe"]
+    word, icon, expl = R.RAIN[R.rate_key(up["top"])]
+    st["last_heavy"] = st["last_any"] = now_ts
+    state["alert_count"] += 1
+    st["open"] = {"t": t, "heavy": True, "maybe": near, "up": True}
+    when = "כבר בדקות הקרובות" if t - now_ts < 8 * 60 else f"סביב {_local(t):%H:%M}"
+    verb = "עשוי" if near else "צפוי"
+    return (f"{icon} <b>הגשם {where} {verb} להתחזק {when}</b>\n{word} · {expl}", True)
+
+
 def quiet_hours(now):
     hm = now.hour * 60 + now.minute
     return hm >= 22 * 60 + 30 or hm < 6 * 60 + 30
@@ -301,7 +339,7 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
     for reg, keys in points.items():
         st = allst.setdefault(reg, {"wet": False, "wet_since": 0, "last_wet": 0,
                                     "last_start": 0, "last_heavy": 0, "last_any": 0})
-        wet_now, really, starts, futs = False, False, [], []
+        wet_now, really, starts, futs, wets = False, False, [], [], []
         for k in keys:
             loc = radar_data["locations"][k]
             rad = an["locations"][k].get("radar") or {}
@@ -310,6 +348,7 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
             if rad.get("raining"):
                 wet_now = True
                 really = really or not rad.get("filled")
+                wets.append((rad, [f for f in loc["future"] if f["t"] > rad.get("now_t", 0)]))
             else:   # nowcast steps after the real clock (the last image is 5-20 min old)
                 fut = [f for f in loc["future"] if f["t"] > rad.get("now_t", 0)]
                 futs.append(fut)
@@ -320,8 +359,14 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
             if not st["wet"]:
                 st["wet"], st["wet_since"] = True, now_ts
             st["last_wet"] = now_ts
-            if really:                      # it came: nothing to correct
+            if really and not (st.get("open") or {}).get("up"):      # it came: nothing to correct
                 st.pop("open", None)
+            if reg not in regs or mode == "off" or quiet_hours(now):
+                st.pop("open", None)
+            elif len(wets) == len(keys):
+                msg = _stronger(st, state, *max(wets, key=lambda w: w[0].get("rate") or 0), now_ts, mode, names[reg])
+                if msg:
+                    out.append(msg)
             continue
         ended = st["wet"]
         st["wet"] = False
@@ -335,7 +380,7 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
             if fix:
                 out.append((fix, False))
                 continue
-        capped = mode == "smart" and state["alert_count"] >= 6
+        capped = mode == "smart" and state["alert_count"] >= MAX_ALERTS
         where = names[reg]
         if ended:
             dur = (st["last_wet"] - st["wet_since"]) / 60
@@ -348,10 +393,12 @@ def check_alerts(radar_data, an, state, now, points=None, names=None):
                 st["last_any"] = now_ts
                 state["alert_count"] += 1
             continue
-        if not starts or capped:
+        if not starts:
             continue
         t0, peak, k0 = min(starts)
         heavy = peak >= 8
+        if capped and not (heavy and state["alert_count"] < MAX_HEAVY):
+            continue
         rad0 = an["locations"][k0].get("radar") or {}
         fut0 = [f for f in radar_data["locations"][k0]["future"] if f["t"] > rad0.get("now_t", 0)]
         dt, dpeak = _starts(fut0, config.ALERT_LOOKAHEAD_MIN, direct=True)

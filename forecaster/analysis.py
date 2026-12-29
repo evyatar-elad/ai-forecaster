@@ -221,6 +221,14 @@ def radar_now(loc_radar, outlook=None, obs=None):
             and (not stop or f["t"] < stop)] if (raining or start) else []
     maybe = bool(start) and not raining and not sure
     peak = max([now_rate if raining else 0] + (sure or ([] if raining else wet))) if (raining or start) else 0.0
+    # 29/12: light rain now that will get heavy within the hour (headline + alert use the same answer)
+    stronger = None
+    if raining and now_rate < 4:
+        wide = fut[: config.ALERT_LOOKAHEAD_MIN // 10]
+        hv = next((i for i, f in enumerate(wide) if (f["rate"] or 0) >= 8), None)
+        if hv is not None:
+            stronger = {"t": wide[hv]["t"], "maybe": bool(wide[hv].get("filled")),
+                        "top": max(f["rate"] or 0 for f in wide[hv:hv + 2])}
     stop_model = None
     horizon = fut[-1]["t"] if fut else 0
     if (raining or start) and not stop and outlook:
@@ -235,7 +243,7 @@ def radar_now(loc_radar, outlook=None, obs=None):
             "max15": loc_radar.get("max15") or 0, "frame_age": round(frame_age), "now_t": series[cur]["t"],
             "start": start, "stop": stop, "stop_early": stop_early if stop_early != stop else None,
             "stop_model": stop_model, "horizon": horizon,
-            "peak": round(peak, 1), "maybe": maybe, "nearest_km": loc_radar.get("nearest_km"),
+            "peak": round(peak, 1), "maybe": maybe, "stronger": stronger, "nearest_km": loc_radar.get("nearest_km"),
             "approach": loc_radar.get("approach"), "doubt": loc_radar.get("doubt")}
 
 

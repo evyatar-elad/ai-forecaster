@@ -61,6 +61,8 @@ CASES = {
     "heavy_soon": (day, dict(steps=[D, H, H, H], km=8), FC, False, "home"),
     "heavy_nearby": (day, dict(steps=[D, D, N, N], km=8), FC, False, "home"),
     "light_then_heavy": (day, dict(steps=[D, L, L, L, H, H], km=8), FC, False, "home"),
+    "rain_gets_heavy": (day, dict(cur=(1, 2), steps=[L, L, H, H, L], km=0), FC, False, "home"),
+    "jerusalem_gets_heavy": (day, dict(cur=(1, 2), steps=[L, L, L, N, L], km=0), FC, False, "katamon"),
     "radar_stuck": (day, dict(steps=[H] * 3, age=55, km=3), FC, False, "home"),
     "no_radar": (day, None, FC, False, "home"),
     "radar_stuck_dry": (day, dict(steps=[H] * 3, age=55, km=3), None, True, "home"),

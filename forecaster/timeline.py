@@ -76,7 +76,8 @@ def _split_heavy(m, pts):
         return [(m["a"], m["b"])]
     a = pts[hv[0]][0]
     b = pts[hv[-1] + 1][0] if hv[-1] + 1 < len(pts) else m["b"]
-    a = a if a - m["a"] >= 20 * 60 else m["a"]
+    lead = 9 * 60 if m["a"] <= pts[0][0] else 20 * 60      # raining now: 10 weaker minutes matter (29/12)
+    a = a if a - m["a"] >= lead else m["a"]
     b = b if m["b"] - b >= 20 * 60 else m["b"]
     return [(x, y) for x, y in ((m["a"], a), (a, b), (b, m["b"])) if y > x]
 
@@ -564,8 +565,15 @@ def summary(hours, rad, now, days=None):
         out["head"] = f"{NO_RADAR}{R.rain_phrase(h0['show'], h0['on_off'])}, {chance_text(h0['chance'])}"
     elif wet_now:
         w = R.RAIN[hours[0]["show"]][0]
+        up = (rad or {}).get("stronger") if not rep else None
+        if up:                                  # the strength of this moment, then when it changes
+            w = R.RAIN[R.rate_key(max(rad["rate"], 0.2))][0]
         if rad and rad.get("filled") and not rep:     # point dry, strong rain right next to it
             w = f"{w} (כנראה - המכ\"ם רואה אותו ממש לידך)"
+        if up:
+            soon = up["t"] - now.timestamp() < 8 * 60
+            w += (f", {'ועשוי' if up['maybe'] else 'וצפוי'} להתחזק "
+                  + ("כבר בדקות הקרובות" if soon else f"סביב {_local(up['t']):%H:%M}"))
         hz_end, hz_txt = _horizon(now)
         cont = "כל הלילה" if hz_txt == "הלילה" else "עד סוף היום"
         dry = next((h for h in hours if h["show"] == "none"), None)
@@ -573,7 +581,7 @@ def summary(hours, rad, now, days=None):
         if fade and (fade["t"] >= hz_end or (dry is not None and fade["t"] >= dry["t"])):
             fade = None
         if not fade and (dry is None or dry["t"] >= hz_end):
-            out["head"] = f"יורד עכשיו {w}, וימשיך לסירוגין {cont}"
+            out["head"] = f"יורד עכשיו {w}{'. ימשיך' if up else ', וימשיך'} לסירוגין {cont}"
         elif fade:
             out["head"] = (f"יורד עכשיו {w}. לפי התחזית ימשיך לסירוגין עד בערך {_at(fade['t'], now)}, "
                            f"ואחר כך רק אולי גשם קל עם הפסקות")
