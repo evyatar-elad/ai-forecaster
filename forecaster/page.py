@@ -697,7 +697,7 @@ def build(path, an, fc, fc_meta, radar_data, now, status, outlook_days=None, ims
              + pill + chart
              + '<p class="src-line">👕 מה ללבוש היום</p>'
              + wear_html(R.wear_split(loc["outlook"], now.strftime("%Y-%m-%d"), now,
-                                      R.wear_for_day(fc.get("wear"), hours, now), keep_whole=not fc.get("_rules")))
+                                      R.wear_for_day(fc.get("wear"), hours, now), keep_whole=not fc.get("_rules"), hours=hours))
              + (f'<p class="sub">💡 {e(fc["wear"]["tip"])}</p>' if ai_fresh and (fc.get("wear") or {}).get("tip") else "")
              + (f'<p class="sub">{e(lau)}</p>' if lau else "")
              + '</section>')

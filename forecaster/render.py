@@ -402,7 +402,32 @@ def ride_feels(h):
     return round(min(t, 13.12 + 0.6215 * t - 11.37 * v + 0.3965 * t * v), 1)
 
 
-def wear_parts(outlook, day, now):
+def rain_hours(hours, day):
+    """31/12: hours of `day` in which the timeline shows rain: seen by the radar, or 50%+ in the
+    forecast (as for shoes and umbrella). -> ({hour}, {the ones the radar sees})"""
+    wet, seen = set(), set()
+    for h in hours or []:
+        if h.get("show", "none") == "none" or (h.get("chance") is not None and h["chance"] < 50):
+            continue
+        t = h["t"].replace(minute=0, second=0, microsecond=0)
+        while t < h["end"]:
+            if t.strftime("%Y-%m-%d") == day:
+                wet.add(t.hour)
+                if h.get("chance") is None:
+                    seen.add(t.hour)
+            t += timedelta(hours=1)
+    return wet, seen
+
+
+def with_raincoat(w):
+    """the same clothes, ready for rain (a winter coat is enough)."""
+    la = list(w.get("layers") or [])
+    if "warm_coat" in la or "raincoat" in la:
+        return w
+    return dict(w, layers=["raincoat" if x == "coat" else x for x in la] + ([] if "coat" in la else ["raincoat"]))
+
+
+def wear_parts(outlook, day, now, wet=()):
     """21/12: clothes by part of the day, only for the hours one is out (06-23), not the night.
     The evening message used the coldest hour of 00-24 (05:00!) and dressed a sunny 9-19 day in
     thermals and gloves. -> [(label, wear)] with equal parts merged ("בבוקר ובערב"), or one item
@@ -416,6 +441,8 @@ def wear_parts(outlook, day, now):
         if not f:
             continue
         w = wear_rules(min(f), max(h["p"] for h in hrs), max((h["gust"] or 0) for h in hrs))
+        if any(a <= x < b or (b == 23 and x == 23) for x in wet):
+            w = with_raincoat(w)
         sig = (tuple(w["layers"]), w["neck"], w["gloves"])
         for g in groups:
             if g[0] == sig:
@@ -447,26 +474,43 @@ def foot_items(w):
 COATS = ["warm_coat", "raincoat", "coat"]      # one a day: nobody takes two
 
 
-def wear_split(outlook, day, now, whole, keep_whole=False):
+def wear_split(outlook, day, now, whole, keep_whole=False, hours=None):
     """-> [(label or "", [(icon, text)])]. 30/12: every item is written once: what fits the whole day
     (with shoes and umbrella, from `whole`), then only what to ADD in some part of it ("להוסיף בערב").
     One coat for the day: the winter coat before the raincoat before the plain one.
     The day dresses the same -> one row without a label: its layers, or the whole-day set as it was
-    when keep_whole (the forecaster's own clothes for today)."""
-    parts = [(lab.split(" ו"), dict(w, layers=list(w["layers"]))) for lab, w in wear_parts(outlook, day, now)]
+    when keep_whole (the forecaster's own clothes for today).
+    hours: the timeline; rain in it means a raincoat even when the models give it a low chance (31/12).
+    Rain the radar sees before 06:00 is for whoever is out now: "להוסיף בלילה"."""
+    wet, seen = rain_hours(hours, day)
+    parts = [(lab.split(" ו"), dict(w, layers=list(w["layers"]))) for lab, w in wear_parts(outlook, day, now, wet)]
     if not parts:
-        return [("", wear_items(whole))]
+        return [("", wear_items(with_raincoat(whole) if wet else whole))]
+    if any(x >= PARTS[0][1] for x in wet):
+        whole = with_raincoat(whole)
+    night = any(x < PARTS[0][1] for x in seen)
+    if len(parts) == 1 and night:
+        own = whole if keep_whole else parts[0][1]
+        if with_raincoat(own) is not own:
+            base = wear_items(whole) if keep_whole else layer_items(own) + foot_items(whole)
+            if WEAR["coat"] in base:             # one coat a day: the raincoat instead
+                return [("", [WEAR["raincoat"] if it == WEAR["coat"] else it for it in base])]
+            return [("כל היום", base), ("להוסיף בלילה", [WEAR["raincoat"]])]
     if len(parts) == 1:
         return [("", wear_items(whole) if keep_whole else layer_items(parts[0][1]) + foot_items(whole))]
     best = next((c for c in COATS if any(c in w["layers"] for _l, w in parts)), None)
+    if night and best in (None, "coat"):
+        best = "raincoat"
     where = {}                                   # item -> the parts of the day that need it
     for labs, w in parts:
         w["layers"] = [best if x in COATS else x for x in w["layers"]]
         for it in layer_items(w):
             where.setdefault(it, set()).update(labs)
-    order = [lab for lab, _a, _b in PARTS]
+    order = ["בלילה"] + [lab for lab, _a, _b in PARTS]
     every = {lab for labs, _w in parts for lab in labs}
     pos = [WEAR[x] for x in ("thermal_top", "thermal_bottom", "tshirt", "sweatshirt", "coat", "raincoat", "warm_coat")]
+    if night and where.get(WEAR[best]) != every:
+        where.setdefault(WEAR[best], set()).add("בלילה")
     items = sorted(where, key=lambda it: pos.index(it) if it in pos else len(pos))     # stable: scarf, gloves last
     base = [it for it in items if where[it] == every] + foot_items(whole)
     adds = {}
@@ -477,7 +521,7 @@ def wear_split(outlook, day, now, whole, keep_whole=False):
         return [("", wear_items(whole) if keep_whole else base)]
     rows = [("כל היום", base)]
     for labs in sorted(adds, key=lambda k: (order.index(k[0]), -len(k))):
-        rows.append(("להוסיף " + " ו".join(labs), adds[labs]))
+        rows.append(("להוסיף " + " ו".join(filter(None, (", ".join(labs[:-1]), labs[-1]))), adds[labs]))
     return rows
 
 

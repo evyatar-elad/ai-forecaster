@@ -176,7 +176,7 @@ def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False
             head = "<b>ללבוש מחר:</b>"
         else:                          # the rest of today
             rows = R.wear_split(loc["outlook"], now.strftime("%Y-%m-%d"), now,
-                                R.wear_for_day(fc.get("wear"), hours, now), keep_whole=not fc.get("_rules"))
+                                R.wear_for_day(fc.get("wear"), hours, now), keep_whole=not fc.get("_rules"), hours=hours)
             head = "<b>ללבוש:</b>" if len(rows) > 1 else ""
         if len(rows) == 1:
             out.append((head + " " if head else "") + " · ".join(f"{i} {e(t)}" for i, t in rows[0][1]))
