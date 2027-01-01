@@ -32,6 +32,7 @@ assert len(line(jlm)) == 1 and d(7) in line(jlm)[0] and "אולי כבר" in lin
 assert len(line(ta)) == 1 and d(6) in line(ta)[0] and d(5) in line(ta)[0], ta
 first = messages.timeline_text(an, None, NOW, key="katamon").split("\n\n")
 assert "ירושלים" in first[0] and "ירושלים" not in first[1]
+assert "יבש עד יום" in line(jlm)[0] and line(jlm)[0].index(d(5)) < line(jlm)[0].index(d(7))      # dry through the day before the first "maybe"
 hrs = lambda wet=(): T.build({"locations": {"home": loc(wet)}, "_radar_loc": {}}, {}, NOW)
 for reg in (JLM, TLV):                                            # never another day than the site
     site = T.next_rain(hrs(), NOW, reg)
@@ -39,7 +40,7 @@ for reg in (JLM, TLV):                                            # never anothe
 assert "מחר" in T.next_rain_line(hrs((30,)), NOW, JLM)           # rain inside the hours wins
 assert T.next_rain_line(hrs((0, 1)), NOW, JLM) == "" or "הגשם הבא" in T.next_rain_line(hrs((0, 1)), NOW, JLM)
 assert T.next_rain_line(hrs(), NOW, table([0] * 10)) == f"לא צפוי גשם לפחות עד ביום {T.R.DAYS_FULL[(NOW + timedelta(days=9)).weekday()]} {d(9)}."
-assert T.next_rain_line(hrs(), NOW, table([0] * 6 + [.4] + [0] * 3)).startswith("הגשם הבא: אולי")
+assert T.next_rain_line(hrs(), NOW, table([0] * 6 + [.4] + [0] * 3)).startswith("יבש עד יום")
 assert T.next_rain_line(hrs(), NOW, None) == ""
 assert "סוף הנתונים" in ai.QA
 print(txt)

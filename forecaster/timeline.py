@@ -519,6 +519,7 @@ def next_rain_line(hours, now, days=None):
         return f"הגשם הבא: לפי התחזית {_from(h['t'], now)}. עד אז יבש."
     last = hours[-1]["t"].date() if hours else now.date()
     name = lambda d: f"ביום {R.DAYS_FULL[d.weekday()]} ({d.day}/{d.month})"
+    dry = lambda d: f"יבש עד יום {R.DAYS_FULL[(d - timedelta(days=1)).weekday()]} ({(d - timedelta(days=1)).day}/{(d - timedelta(days=1)).month}), כולל. "
     maybe, end = None, last
     for d in days or []:
         try:
@@ -529,10 +530,10 @@ def next_rain_line(hours, now, days=None):
         if dd <= last or p < 0.3:
             continue
         if p >= 0.5:
-            return f"הגשם הבא: כנראה {name(dd)}" + (f", ואולי כבר {name(maybe)}" if maybe else "") + ". עד אז יבש."
+            return dry(maybe or dd) + f"הגשם הבא: כנראה {name(dd)}" + (f", ואולי כבר {name(maybe)}" if maybe else "") + "."
         maybe = maybe or dd
     if maybe:
-        return f"הגשם הבא: אולי {name(maybe)}. עד אז יבש."
+        return dry(maybe) + f"הגשם הבא: אולי {name(maybe)}."
     return f"לא צפוי גשם לפחות עד {name(end)}." if days else ""
 
 
