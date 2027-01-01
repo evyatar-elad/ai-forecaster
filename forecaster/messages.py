@@ -111,20 +111,30 @@ def now_box(an, fc, now, key="home"):
 
 
 def timeline_text(an, fc, now, key="home"):
-    """plain-text official timeline (what the page shows), for the Q&A model."""
-    import re
-    fc = fc or R.rule_forecast(an, now)
+    """plain-text official timeline (what the page shows), for the Q&A model: the person's place,
+    then the other city too (a question about Jerusalem was answered from Tel Aviv's timeline)."""
     region = config.LOCATIONS[key][3] if key in config.LOCATIONS else "dan"
-    fc = R.region_fc(fc, region)
+    out = [_timeline_text(an, fc, now, key, region)]
+    for reg, k in config.REGION_REP.items():
+        if reg != region and (an["locations"].get(k) or {}).get("outlook"):
+            out.append(_timeline_text(an, fc, now, k, reg))
+    return "\n\n".join(out)
+
+
+def _timeline_text(an, fc, now, key, region):
+    import re
+    fc = R.region_fc(fc or R.rule_forecast(an, now), region)
     hours = T.build(an, fc, now, loc=key, region=region)
-    sm = T.summary(hours, an["locations"][key].get("radar"), now, days=(an.get("days") or {}).get(region))
-    lines = [f"עכשיו ({now:%H:%M}): {sm['head']}", sm["radar"], sm["fc"]]
+    days = (an.get("days") or {}).get(region)
+    sm = T.summary(hours, an["locations"][key].get("radar"), now, days=days)
+    nxt = T.next_rain_line(hours, now, days)
+    lines = [f"עכשיו ({now:%H:%M}): {sm['head']}", sm["radar"], "" if nxt and "הגשם הבא" in sm["fc"] else sm["fc"], nxt]
     for sg in T.segments(hours):
         lines.append(re.sub(r"<[^>]+>", "", seg_line(sg, now)).replace("&quot;", '"'))
     ok, no = T.windows_text(T.ride_windows(hours, 0, now))
-    lines.insert(0, f"המקום: {config.LOCATIONS[key][0]}")
+    lines.insert(0, f"המקום: {config.LOCATIONS[key][0].removeprefix('בית - ')}")
     lines.append(f"רכיבה היום: {', '.join(ok) or 'אין'}; אוטובוס: {', '.join(no) or '-'}")
-    return "\n".join(lines)
+    return "\n".join(x for x in lines if x)
 
 
 def brief(an, fc, now, kind="morning", ims=None, show_jlm=False, show_more=False, ai_t=0,

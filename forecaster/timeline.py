@@ -508,6 +508,34 @@ def next_rain(hours, now, days=None):
     return ""
 
 
+def next_rain_line(hours, now, days=None):
+    """1/1: one line for the free-text answers: until when it stays dry. The hourly timeline ends after
+    about two days; that end is where the data stops, not where rain starts ("בלי גשם עד סוף מחר" and
+    then "הגשם הבא ביום חמישי"). Same day as the site's next_rain, plus an earlier 30-49% day as "אולי"."""
+    if hours and hours[0]["show"] != "none":
+        return ""                                   # raining now: the timeline itself says what comes
+    h = next((h for h in hours if h["show"] != "none"), None)
+    if h is not None:
+        return f"הגשם הבא: לפי התחזית {_from(h['t'], now)}. עד אז יבש."
+    last = hours[-1]["t"].date() if hours else now.date()
+    name = lambda d: f"ביום {R.DAYS_FULL[d.weekday()]} ({d.day}/{d.month})"
+    maybe, end = None, last
+    for d in days or []:
+        try:
+            dd = datetime.fromisoformat(d["date"]).date()
+        except (KeyError, ValueError):
+            continue
+        end, p = max(end, dd), d.get("p_wet") or 0
+        if dd <= last or p < 0.3:
+            continue
+        if p >= 0.5:
+            return f"הגשם הבא: כנראה {name(dd)}" + (f", ואולי כבר {name(maybe)}" if maybe else "") + ". עד אז יבש."
+        maybe = maybe or dd
+    if maybe:
+        return f"הגשם הבא: אולי {name(maybe)}. עד אז יבש."
+    return f"לא צפוי גשם לפחות עד {name(end)}." if days else ""
+
+
 NO_RADAR = "אין כרגע מכ\"ם. לפי התחזית: "
 
 
